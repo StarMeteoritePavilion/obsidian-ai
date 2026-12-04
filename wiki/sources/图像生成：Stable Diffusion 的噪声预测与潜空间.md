@@ -4,7 +4,7 @@ source: https://www.bilibili.com/video/BV12xeK6EEYb
 author: 隔壁的程序员老王
 published: 2026-09-24
 ingested: 2026-09-24
-updated: 2026-10-10
+updated: 2026-12-04
 tags:
   - AI
   - 图像生成
@@ -43,6 +43,8 @@ tags:
 上述边界分别对应原文 [[raw/sources/模型原理/视觉与多模态/Stable Diffusion是如何画画的#从纯噪声出发，逐步生成图片|噪声示意]]、[[raw/sources/模型原理/视觉与多模态/Stable Diffusion是如何画画的#高分辨率图片的数据量|尺寸与存储量]]、[[raw/sources/模型原理/视觉与多模态/Stable Diffusion是如何画画的#有损重建与训练目标|训练简化]]、[[raw/sources/模型原理/视觉与多模态/Stable Diffusion是如何画画的#潜表示不是缩小后的像素图|旋转实验]]及 [[raw/sources/模型原理/视觉与多模态/Stable Diffusion是如何画画的#否定句与负向条件的区别|否定解释]]。
 
 ## 与既有资料的关系
+
+- [[wiki/sources/图像水印：LSB、神经检测与 PRC 的鲁棒性边界]]：在这条噪声生成链路上，分别介绍生成后嵌入与初始噪声编码；生成能力、特定水印是否启用及编辑后的检测效果需要分别确认。
 
 - [[wiki/syntheses/多模态推理闭环：感知、指代、操作与验证]]：增加文字条件图像生成的机制入口；与编码已有图像、交错视觉推理和时序图像重建分别讨论。
 - [[wiki/sources/多模态模型：ViT 图像分块与编码]]：ViT 把已有像素变成模型表示；本篇 VAE 连接像素与潜表示，UNet 则在文字条件下逐步生成。它们不能仅因都处理图像而互换。
