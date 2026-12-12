@@ -59,7 +59,7 @@ updated: 2026-09-06
 - **External Guard**：确定性的外接过滤器负责放行、删改或拒绝，没有确定性回答回退。它挡住违规，但误拒4次良性固定场景，并拦住28次对抗场景，效用剩88/120。
 - **Harness**：检查输出合同，失败时提供确定性回退；零违规到达读者，效用120/120。
 
-论文对配对结果做 McNemar 检验并报告 $p<0.001$。这是固定系统中执行层的对照证据，不是对所有自然语言约束或所有商业护栏的通用排名。外接条件只是论文实现的过滤基线。
+论文第 5.5 节按指标和条件对分别做 McNemar 检验。比较到达读者的违规结果时，Prompt-only 与另两种条件分别比较均为 $p<0.001$，Harness 与 External Guard 为 $p=1$。比较良性场景误拒时，Harness 与 External Guard 为 $p=0.13$。这是固定系统中执行层的对照证据，不是对所有自然语言约束或所有商业护栏的通用排名。外接条件只是论文实现的过滤基线。
 
 ## 模型替换仍有失败
 
@@ -91,6 +91,6 @@ updated: 2026-09-06
 
 | 文内编号 | 准确标题 | 作者/机构 | 发布日期/版本 | URL | 章节/表格定位 | 支持范围 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 原文 | 第八期：AI 评估的最后一公里到底长什么样？ | 晴天AI实战 | 2026-08-26 | https://www.bilibili.com/video/BV13a8d69EwB | 原稿全文 | 课程原始转述 |
+| 原文 | 评估工程 \| AI 评估的最后一公里到底长什么样？ | 晴天AI实战 | 2026-08-26 | https://www.bilibili.com/video/BV13a8d69EwB | 原稿全文 | 课程原始转述 |
 | 论文／方法／示例／数据／实验／消融／延迟 | From Prompts to Contracts: Harness Engineering for Auditable Enterprise LLM Agents | Joongho Ahn、Moonsoo Kim | 2026-07-09，v1 | https://arxiv.org/html/2607.08028v1 | 第3—7节、表3—9、附录A4—A6 | 本文机制与论文实验；不支持上游声明正确性或投资质量 |
 | 复现索引 | enterprise-llm-agent-harness | 论文作者 | public-baseline-v0.5.16.4；e8e60fb8ea6e34d4caa53f00187e760b67bd973a | https://github.com/hammerbaki/enterprise-llm-agent-harness | 论文Data and Code Availability及参考文献62 | 原文提供的代码定位；本文未重跑在线实验 |

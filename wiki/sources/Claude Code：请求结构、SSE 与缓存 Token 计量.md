@@ -4,7 +4,7 @@ source: https://www.bilibili.com/video/BV1G2o5BqELx
 author: 张司机在路上
 published: 2026-04-24
 ingested: 2026-09-14
-updated: 2026-09-14
+updated: 2026-12-12
 tags:
   - AI
   - Claude Code
@@ -23,41 +23,41 @@ tags:
 
 ## 核心结论
 
-一次只输入 `hello` 的 Claude Code 抓包中，三个输入计量项合计 30,986 Token，最终输出 15 Token。主要输入不是五个可见字母，而是 Hook、延迟工具清单、MCP 指南、Skill、`CLAUDE.md`、系统规则、环境信息、工具 Schema 与缓存内容。评估 Coding Agent 的上下文和费用时，必须观察完整 API 请求。
+在一次仅输入 `hello` 的 Claude Code 请求中，三个输入计量项合计 30,986 Token，最终输出 15 Token。绝大部分输入来自 Hook、延迟工具清单、MCP 指南、Skill、`CLAUDE.md`、系统规则、环境信息和工具 Schema。评估 Coding Agent 的上下文和费用时，必须观察完整 API 请求。
 
 ## 请求结构
 
-- `messages` 只有一条 `user` 消息，但包含六个 Content Block：前五块是 `<system-reminder>` 注入，依次承载 SessionStart Hook 附加上下文、延迟工具清单、MCP 指南、Skill 列表和项目 `CLAUDE.md`；最后一块才是 `hello`。
-- `hello` Block 标记 `cache_control.type: ephemeral` 和 `ttl: 1h`。资料将它解释为缓存切割点，不能据此认定所有 Claude Code 版本都采用相同切分。
+- `messages` 只有一条 `user` 消息，其中包含六个 Content Block。前五块是 `<system-reminder>` 注入，依次承载 SessionStart Hook 附加上下文、延迟工具清单、MCP 指南、Skill 列表和项目 `CLAUDE.md`。最后一块才是 `hello`。
+- `hello` Block 标记 `cache_control.type: ephemeral` 和 `ttl: 1h`。这个断点覆盖到 `hello` 块末尾。三个计量字段仅说明普通输入、写入和读取的数量，无法据此把 6 个普通输入 Token 逐个对应到 `hello`。见 [[wiki/sources/Claude Code：cache_control 断点与 20 Block 前缀回溯#三层断点|断点的覆盖范围]]。
 - `system` 由四个 Text Block 组成，分别承载计费头、Claude Code 身份、核心行为规则，以及输出、自动记忆和环境说明。
-- 本次 `tools` 字段包含 10 个完整工具定义。延迟工具清单与这里的已加载工具不是同一对象：前者只提供名称并等待 `ToolSearch`，后者直接占用请求上下文。
+- `tools` 字段包含 10 个完整工具定义，直接占用请求上下文。延迟工具清单只列名称，模型需要时再通过 `ToolSearch` 获取定义。
 
 ## SSE 响应
 
-响应通过 SSE 依次发送 `message_start`、`content_block_start`、`ping`、两个 `content_block_delta`、`content_block_stop`、`message_delta` 和 `message_stop`。文本由 Delta 逐块推送；`message_delta` 的 `stop_reason` 为 `end_turn`，表示模型主动结束回复。
+响应通过 SSE 依次发送 `message_start`、`content_block_start`、`ping`、两个 `content_block_delta`、`content_block_stop`、`message_delta` 和 `message_stop`。文本由 Delta 逐块推送。`message_delta` 的 `stop_reason` 为 `end_turn`，表示模型主动结束回复。
 
 ## Token 计量
 
-抓包中的输入项为：
+普通输入、缓存写入和缓存读取共同组成输入总量。
 
 $$
 6\ \text{input}+14{,}145\ \text{cache creation}+16{,}835\ \text{cache read}=30{,}986
 $$
 
-`message_start` 初始记录 4 个输出 Token，`message_delta` 最终更新为 15，因此合计为 31,001 Token。资料称缓存读取比普通输入便宜九成；这是视频发布时的价格口径，不是跨模型、跨版本的固定费用。
+`message_start` 初始记录 4 个输出 Token，`message_delta` 最终更新为 15，输入与最终输出合计为 31,001 Token。按 2026 年 4 月案例费率，缓存读取单价为普通输入的十分之一。Token 总量与按不同单价计算的费用需要分开看。[[raw/sources/应用工程/驾驭工程/解密Claude Code和Anthropic后端是如何通信#一句 `hello` 的 Token 构成|输入与输出计量]]
 
-## 证据边界
+## 模型与配置
 
-- 抓包使用 `claude-opus-4-7`，并包含作者个人安装的 Superpowers Hook、Context7 MCP、Skill 和 `CLAUDE.md`；这些内容不代表其他用户或版本的固定请求。
-- 画面中的 `thinking.type` 为 `adaptive`、`output_config.effort` 为 `high`；旁白却把 `xhigh` 称为默认档位，两处冲突，因此只采用 JSON 对本次请求的记录。
-- `claude-trace` 与 `cchistory` 用于观察请求和版本变化；抓包结果说明客户端发送了什么，不能单独证明 Anthropic 服务端的内部实现。
+该请求使用 `claude-opus-4-7`，包含 Superpowers Hook、Context7 MCP、Skill 和项目 `CLAUDE.md`。`thinking.type = "adaptive"`，`output_config.effort = "xhigh"`。另一组[[wiki/sources/Claude Code：Thinking 模式、Adaptive 与 Effort#运行时控制|TTL 调试案例]]同样使用 `adaptive`，但档位为 `high`。推理档位、注入内容和工具数量由各次请求决定。
+
+`claude-trace` 和 `cchistory` 可以观察请求及其版本差异，服务端内部缓存实现无法从客户端字段直接推定。
 
 ## 关联
 
-- 下一篇：[[wiki/sources/Claude Code：多轮对话的前缀缓存与 Token 成本]]
-- WebSearch 子 Agent：[[wiki/sources/Claude Code：WebSearch 子 Agent、服务端搜索与攻击面隔离]]
-- ToolSearch 延迟工具：[[wiki/sources/Claude Code：ToolSearch 延迟加载与缓存保持]]
-- Codex 请求对照：[[wiki/sources/Codex：请求结构、服务端通信与 Token 计量]]
-- Claude Code 运行时：[[wiki/sources/驾驭工程：Claude Code Agent Runtime 架构拆解]]
-- 上下文治理：[[wiki/syntheses/上下文工程：有限窗口中的信息治理]]
-- Agent Harness：[[wiki/syntheses/驾驭工程：模型之外的 Agent Harness]]
+- [[wiki/sources/Claude Code：多轮对话的前缀缓存与 Token 成本]]
+- [[wiki/sources/Claude Code：WebSearch 子 Agent、服务端搜索与攻击面隔离]]
+- [[wiki/sources/Claude Code：ToolSearch 延迟加载与缓存保持]]
+- [[wiki/sources/Codex：请求结构、服务端通信与 Token 计量]]
+- [[wiki/sources/驾驭工程：Claude Code Agent Runtime 架构拆解]]
+- [[wiki/syntheses/上下文工程：有限窗口中的信息治理]]
+- [[wiki/syntheses/驾驭工程：模型之外的 Agent Harness]]

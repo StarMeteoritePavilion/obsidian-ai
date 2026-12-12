@@ -9,7 +9,7 @@ tags:
   - Agent Harness
   - Harness Engineering
   - 驾驭工程
-updated: 2026-09-06
+updated: 2026-12-12
 ---
 
 # 为什么你的Agent总翻车？Harness Engineering全拆解：Anthropic、OpenAI、DeepMind都在押注的Agent Runtime
@@ -33,7 +33,7 @@ Harness 原指控制马匹的一整套马具。对应到 Agent，模型像一匹
 
 1. **系统设计成为主要差异**：模型能力提高后，只有在合适的工作环境约束下，才能稳定发挥能力。
 2. **长时程任务的系统性缺陷**：跨上下文窗口的长任务容易导致裸模型耗尽上下文或提前宣布完成，更换模型不能自动消除此类问题。
-3. **局部失败的累积效应**：假设每一步成功率为 95%，在**各步骤完全独立**的假设下，串联 20 步后的端到端成功率会降至约 35.8%（$0.95^{20}$）。单步可靠不代表整条流水线可靠，必须有系统级验证和恢复。
+3. **局部失败的累积效应**：假设第一步成功率为 95%，之后每一步在此前各步均成功的条件下也有 95% 的成功率，连续 20 步全成功的概率为 $0.95^{20} \approx 35.85\%$。作者将其概括为约 36%。各步独立且成功率恒定是该算例成立的一种情形。
 4. **模型能力趋同（作者观点）**：随着各大基础模型核心能力差距缩小，围绕模型构建的运行系统成为新的差异化竞争力。
 
 ## 三、跨组织案例对比与共性
@@ -42,17 +42,19 @@ Harness 原指控制马匹的一整套马具。对应到 Agent，模型像一匹
 
 | 组织/项目 | 核心 Harness 架构与机制 | 效果与数据自述 | 备注与第三方评论 |
 | :--- | :--- | :--- | :--- |
-| **Anthropic** | 早期采用简单的双角色共享上下文；后向 Planner、Generator、Evaluator 等多 Agent 架构演进，并通过进度文件和 Git 历史等外部制品承接长任务。 | 官方及行业实践表明，由于模型自我评价易过度自信，工程化独立的评估 Agent 成为提升稳定性的常见选择。 | 架构的复杂化演进反映了长任务对评估独立性的要求。 |
-| **OpenAI (Codex相关实践)** | 强调动态访问可观测数据；依赖自定义 Linter 与结构测试执行架构约束；通过后台 Agent 定期清理以对抗系统熵增。 | 据相关分享称，使用此类架构的小型团队能在数月内生成百万行级代码，实现极高的 PR 产出率与构建速度。 | 专家总结了类似架构的支柱，但也提醒应客观看待工具厂商对 AI 能力的宣传动机。 |
-| **Google DeepMind (相关验证模型)** | 采用 Generator（生成解法）、Verifier（检查缺陷）、Reviser（修正错误）三者循环，直至通过验证。 | 官方声称该架构在特定数学或证明基准（如解决特定开放问题）上取得极高准确率。 | 业内也有评论指出，此类方案在脱离设计边界的更广泛问题集上错误率可能显著上升，泛化能力受限。 |
-| **Gemini生态 (如Google ADK)** | 内置 Evaluation Harness，提供 CI/CD 脚手架；部分前沿研究引入加密推理状态（如 Thought Signatures），传回历史用于跨步恢复。 | 相关 SDK 的更新持续引入图式工作流等复杂机制。 | Anthropic 偏向外部制品，Google 偏向模型侧状态，两条路线效果待观察。 |
-| **Vercel** | 实践中发现，从提供完整工具库转为移除大部分冗余工具。 | 官方称步骤、Token消耗和响应时间因此下降，成功率反而提高。 | 约束 Agent 的解决空间，反而能提高自主执行可靠性。 |
-| **Stripe (如Minions)** | 在隔离且预热的 Devbox 中运行，通过 MCP 等标准访问大量内部工具。 | 强调从一开始就提供与工程师一致的上下文。 | - |
-| **Manus** | 官方透露，产品达到生产就绪前经历了长周期的多次完整架构重写。 | - | 成熟 Harness 通常来自高成本、密集的迭代，并非一蹴而就。 |
+| **Anthropic** | 早期由初始化 Agent 创建功能清单和环境，编码 Agent 在后续会话逐项实现，依靠进度文件与 Git 历史衔接。后续实验引入 Planner、Generator、Evaluator。 | 评估器通过交互测试检查程序是否满足需求。 | [多窗口工作记录](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents)与[三角色实验](https://www.anthropic.com/engineering/harness-design-long-running-apps)对应不同阶段。 |
+| **OpenAI（Codex）** | 用可观测数据、定制 Linter 和结构测试约束架构，定期检查文档与代码的一致性。 | [团队记录](https://openai.com/index/harness-engineering/)称，约五个月内建成百万行量级的仓库，合并约 1,500 个 PR。 | 统计范围包括应用、基础设施、工具和文档，结果受团队经验与任务分布影响。 |
+| **Google DeepMind（Aletheia）** | Generator 提出候选解，Verifier 检查，Reviser 修订，直至通过或达到尝试上限。 | [论文图 1、图 2a 与表 2](https://arxiv.org/pdf/2602.10177v1)分别给出循环、竞赛题评分和开放问题复核结果。 | 竞赛题与开放问题使用不同样本和分母，详见下文。 |
+| **Google ADK 与 Gemini** | [ADK](https://adk.dev/evaluate/) 支持评估集、pytest 和命令行评测，[Agent Starter Pack](https://github.com/GoogleCloudPlatform/agent-starter-pack/blob/v0.28.0/README.md#L93) 提供 CI/CD 脚手架。 | [Thought Signatures](https://aistudio.google.com/docs/thought-signatures?generate-content=true) 随相应消息部分回传，帮助跨步骤保留推理上下文。 | 该字段在 [2025 年 5 月的 SDK 提交](https://github.com/googleapis/python-genai/commit/303f9069f508e544fe2f9c680a700624057b6341)中已经出现。作者提到的 2026 年 3 月晚于这条记录。 |
+| **Vercel** | 在内部数据 Agent 中精简工具，开放文件系统供模型查阅已有详细文档的语义层。 | [五条 SQL 查询对照](https://vercel.com/blog/we-removed-80-percent-of-our-agents-tools)中，成功数从 4 增至 5，平均耗时从 274.8 秒降至 77.4 秒，平均步数从约 12 降至约 7。 | 工具集和获取上下文的方式一起变化，结果受语义层文档质量影响。 |
+| **Stripe（Minions）** | 在预热、隔离的开发环境中运行，从内部 MCP 服务 Toolshed 获取工具。 | [Stripe 架构说明](https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents-part-2)列出近 500 项可用工具。 | 单个 Minion 默认只获得与任务有关的一小部分工具。 |
+| **Manus** | 作者提到六个月内五次重写。 | [2025 年 7 月团队文章](https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus)记录了四次重构，[10 月访谈记录](https://rlancemartin.github.io/2025/10/15/manus/#build-with-the-bitter-lesson-in-mind)称自 3 月上线以来重构五次。 | 记录随时间更新，未说明每次均为完整重写。 |
 
-**共性总结**：
-- **生成与评估分离**：几乎所有成熟方案都不再信任模型的单次生成，而是引入独立 Evaluator 或确定性 Linter 拦截错误。
-- **状态外部化**：进度不再仅存在于模型上下文中，而是沉淀为文件、Git 提交或独立的 Thought Signatures。
+Aletheia 的两组结果尤其容易混淆。按 Feng 等的[论文第 2 节及表 2](https://arxiv.org/pdf/2602.10177v1)，在禁用互联网的 30 道 IMO‑ProofBench Advanced 题上，专家评分为 95.07%。另一次研究从 700 道当时标为开放的 Erdős 问题中筛出 212 份候选解，其中 12 份未能判定。在其余 200 份中，137 份有根本性错误，即 68.5%。两项比例的样本、筛选条件和计分方式均不同。
+
+**共性总结**
+- **生成与评估分离**：作者从这些案例中归纳出两种常见做法，分别由独立评估器检查产出质量，或由 Linter 和结构测试核验可明确规定的约束。
+- **状态外部化**：进度文件和 Git 提交可用于交接项目状态。Gemini 的推理签名承担对话协议内的上下文延续，恢复工程文件仍依赖相应制品。
 
 ## 四、成熟 Harness 的六个模块
 

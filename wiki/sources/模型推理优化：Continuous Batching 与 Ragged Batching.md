@@ -4,7 +4,7 @@ source: https://www.bilibili.com/video/BV1Nqp46GETj
 author: 张司机在路上
 published: 2026-10-09
 ingested: 2026-10-09
-updated: 2026-10-10
+updated: 2026-12-12
 tags:
   - AI
   - Continuous Batching
@@ -18,33 +18,29 @@ tags:
 
 # 模型推理优化：Continuous Batching 与 Ragged Batching
 
-原始资料：[[raw/sources/模型工程/推理与服务/Continuous Batching如何实现高并发推理]]
+来源　[[raw/sources/模型工程/推理与服务/Continuous Batching如何实现高并发推理|Continuous Batching 的高并发推理机制]]
 
-## 核心结论
+连续批处理（Continuous Batching）按轮调度请求，不等长批处理（Ragged Batching）将同轮的有效 Token 紧密排列。前者减少请求结束后的空闲席位，后者减少补齐产生的计算。两者主要改善吞吐，单个请求的等待时间还取决于队列与负载。
 
-一次只送一个请求时，GPU 的大部分算力会空转。Batching 把多个输入放进同一次前向，以提高吞吐。朴素批处理按最长请求补齐，并且要等整批都输出 EOS 才释放；先结束的位置空耗算力，新请求只能等待。Continuous Batching 在每一轮前向结束时摘掉已结束请求、补入等待请求，因此同一轮可以同时包含 Prefill 和 Decode。
+## 按轮调度
 
-不等长输入若升维后补齐，会把短的 Decode 请求填充到最长提示词；资料认为这种填充不可取，改为首尾相接。LayerNorm、QKV 线性映射和 FFN 按 Token 独立，不需要知道请求边界。Attention 必须用 Ragged Batching 把点积限制在同一请求内。（[[raw/sources/模型工程/推理与服务/Continuous Batching如何实现高并发推理#不等长输入不要先补齐|两种拼法]]）
+小批量解码常受显存带宽限制，GPU 的计算单元可能仍有余量。最简单的静态批处理按最长输入补齐，等整批都生成结束标记 EOS 后再接收新请求。连续批处理在每轮前向结束后移出已完成请求、补入等待请求，因而可以在同一轮中混合新请求的 Prefill 和旧请求的 Decode。
 
-## 教学示例中的形状
+## 三个请求的张量与缓存
 
-作者的例子里，D 的 Prefill 输入是 $[4, d]$，B 和 C 的 Decode 输入各是 $[1, d]$。补齐方案得到 $[3, 4, d]$，拉平方案得到 $[6, d]$。KV Cache 中，D 是 0 个旧 Token 加 4 个新 Token，B 是 4 加 1，C 是 2 加 1。Ragged Attention Kernel 分别计算 $Q(4)\times K(4)$、$Q(1)\times K(5)$ 和 $Q(1)\times K(3)$，再拼回 $[6, d]$。
+设隐藏维度为 $d$。D 的 Prefill 输入形状为 $[4,d]$，B、C 的 Decode 输入各为 $[1,d]$。补齐到相同长度得到 $[3,4,d]$，首尾相接只需 $[6,d]$。LayerNorm、QKV 投影与 FFN 均按 Token 独立计算，可以直接处理拼接结果。[[raw/sources/模型工程/推理与服务/Continuous Batching如何实现高并发推理#不等长输入不要先补齐|补齐与拼接]]
 
-`cu_seqlens = [0, 4, 5, 6]` 对应 Token 数 $[4, 1, 1]$，用来从合并矩阵切出每个请求。KV 按物理页分块读入，块内用在线 Softmax 累加。这些数字都属于该教学示例，不是某个框架版本的固定配置。（[[raw/sources/模型工程/推理与服务/Continuous Batching如何实现高并发推理#用边界表把合并矩阵切回每个请求|边界与分块]]）
+| 请求 | 新增 Query | 已缓存 KV | 本轮可用 KV | 注意力分数形状 |
+| --- | ---: | ---: | ---: | --- |
+| D | 4 | 0 | 4 | $4\times4$，下三角可见 |
+| B | 1 | 4 | 5 | $1\times5$ |
+| C | 1 | 2 | 3 | $1\times3$ |
 
-## 与已有机制的边界
+`cu_seqlens = [0, 4, 5, 6]` 给出三个请求在六行 Query 中的起止偏移。注意力内核分别读取本请求的历史与新增 KV，并对每个 Query 位置输出一行，合并后仍为 $[6,d]$。生成下一 Token 时使用各请求的末位置。跨请求及未来位置的注意力权重须为零，直接把 Softmax 前的分数置零仍会产生非零权重。[[raw/sources/模型工程/推理与服务/Continuous Batching如何实现高并发推理#Ragged Batching 只在本请求内做点积|掩码与输出]]
 
-本资料点名 vLLM、SGLang 实现了连续批处理，但没有展开二者的调度器源码，也不能把 [[wiki/sources/模型推理优化：SGLang RadixAttention|RadixAttention]] 的前缀树等同于按轮换人。分块读取沿用物理页，分页布局本身见 [[wiki/sources/模型推理优化：PagedAttention 分页、前缀共享与驱逐|PagedAttention]]。在线 Softmax 只被当作已介绍过的累加方法，算法步骤仍以 [[wiki/sources/模型推理优化：FlashAttention 算子融合、在线 Softmax 与 Tiling|FlashAttention]] 为准。
+vLLM 和 SGLang 均支持连续批处理。具体内核的布局可以不同。KV 可按 [[wiki/sources/模型推理优化：PagedAttention 分页、前缀共享与驱逐|物理页]] 分块读取，每块用 [[wiki/sources/模型推理优化：FlashAttention 算子融合、在线 Softmax 与 Tiling|在线 Softmax]] 更新累积量。[[wiki/sources/模型推理优化：SGLang RadixAttention|RadixAttention]] 通过前缀树复用历史 KV，调度器则决定每轮运行哪些请求。[[raw/sources/模型工程/推理与服务/Continuous Batching如何实现高并发推理#用边界表把合并矩阵切回每个请求|请求边界与分块读取]]
 
-分数图说“最后一行与 Value 加权得到输出 Token 向量”，随后的 Kernel 又把 D、B、C 的 Query 行拼成六行输出。两处都保留为视频自己的讲法，不把其中一处改写成另一处。
-
-## 适用边界
-
-- 吞吐提升是本资料对 batching 目的的说明，没有给出加速比，也不表示单个请求的等待一定变短。
-- $[4, d]$、$4\times4$ 下三角、$1\times5$ 和 `cu_seqlens` 都是作者示例。图中 FFN 激活函数标为 ReLU，旁白只说“激活函数”，不能据此认为所有模型的 FFN 都使用 ReLU。
-- 伪代码展示的是讲解用的 `ragged_batching` 流程，不是 vLLM 或 SGLang 某一版本的完整内核。
-
-## 关联
+## 相关主题
 
 - [[wiki/sources/模型推理优化：KV Cache 与 Prompt Cache 的复用层级]]
 - [[wiki/sources/模型架构：KV Cache 显存公式与 MHA、MQA、GQA]]

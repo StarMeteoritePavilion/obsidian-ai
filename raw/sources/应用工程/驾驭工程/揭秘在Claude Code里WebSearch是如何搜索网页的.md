@@ -19,7 +19,7 @@ tags:
 
 # 揭秘在Claude Code里WebSearch是如何搜索网页的
 
-大模型本身不能直接操作外部环境，需要通过工具完成任务。工具可以按执行位置分为两类：`Bash` 等客户端工具运行在用户电脑上，WebSearch 等服务器端工具则由 Anthropic 后端执行。
+大模型本身不能直接操作外部环境，需要通过工具完成任务。工具可以按执行位置分为两类：`Bash` 等客户端工具运行在用户电脑上，Claude Code 的 `WebSearch` 则可由客户端安排另一次请求，交给 Anthropic 后端的 `web_search` 执行。
 
 作者让 Claude Code 查询 2026 年 4 月 30 日的伦敦天气，并用 `claude-tap` 抓取完整请求。WebSearch 的工具说明写着：
 
@@ -47,7 +47,7 @@ Claude Code 收到搜索指令后，另开一个对话，改用 Haiku 4.5 执行
 
 响应首先返回 `server_tool_use`。其 ID 以 `srvtoolu_` 开头，工具名为 `web_search`，表明这次调用确实进入服务器端执行。紧随其后的是 `web_search_tool_result`：本次抓包得到 10 条搜索结果，每条包含 URL、标题和 `encrypted_content`，加密内容合计约 30 KB。
 
-`encrypted_content` 不是 Haiku 生成的文字，而是 Anthropic 服务器返回的加密字段。客户端可以读取 URL、标题和引用，却无法直接解读搜索正文。作者据此解释，加密层既允许模型使用搜索内容生成回答，也避免 API 客户端把服务当作网页正文下载接口；本次搜索的底层能力来自 Brave。
+`encrypted_content` 不是 Haiku 生成的文字，而是 Anthropic 服务器返回的加密字段。客户端可以读取 URL、标题和引用，却无法直接解读搜索正文。作者据此解释，加密层既允许模型使用搜索内容生成回答，也避免 API 客户端把服务当作网页正文下载接口；他将本次搜索的底层服务归于 Brave。响应字段本身只显示了 Anthropic 的工具接口和返回结果。
 
 Haiku 在处理所有搜索结果后，还生成了一段关于伦敦天气的英文摘要。响应的 `usage` 中，`server_tool_use.web_search_requests` 为 1，用于记录本次额外的网页搜索计费。
 
@@ -83,6 +83,6 @@ Anthropic Agent SDK 的资料将子 Agent 描述为隐藏中间过程的机制�
 
 本次抓包引用的 Claude API 计费说明将 WebSearch 与标准 Token 费用分开计算，价格为每 1,000 次搜索 10 美元。客户端通过 `web_search_requests` 统计搜索次数。
 
-作者以 OpenClaw 为对照：使用其 Brave Search API 时，用户需要自行注册 Brave 账号、提供 API Key 并支付搜索服务费用。Claude Code 的 WebSearch 则由 Anthropic 维护并支付底层搜索基础设施，用户不需要单独提供 Brave API Key。额外的 10 美元搜索费用购买的不只是工具接口，也包含这层搜索服务。
+作者以 OpenClaw 为对照：使用其 Brave Search API 时，用户需要自行注册 Brave 账号、提供 API Key 并支付搜索服务费用。在这次 Claude Code 演示中，用户通过 Anthropic 的接口使用搜索，无须另行提供 Brave API Key。有关底层供应商和双方结算方式的说法来自作者的解释。
 
 这次 WebSearch 抓包展示了 Claude Code Harness 的三项职责：由主模型决定何时调用工具，由独立子 Agent 缩减上下文和攻击面，再由平台把外部搜索基础设施封装为服务器端能力。其具体模型、工具数量、请求结构和价格属于本次抓包及视频发布时的产品状态，不能视为所有 Claude Code 版本的固定实现。

@@ -19,7 +19,7 @@ updated: 2026-09-07
 
 # 用 PyTorch 搭建并训练 MNIST 手写数字识别模型
 
-一个前馈分类模型的完整链路是：把图像变成张量，计算十个类别的分数，用损失函数训练，再在独立测试集上评估，最后保存参数并检查重新加载后的输出。本文用同一套 `784→256→128→10` 网络走完这条链路，配套代码实际训练五轮，测试集准确率为 **96.35%**。这是本次 CPU 环境的结果，不代表所有设备或训练配置。[^实测]
+两份原始讲解分别演示手写数字的单图推理和训练循环。本文在此基础上增加独立测试与保存加载验证。一个前馈分类模型的完整链路是：把图像变成张量，计算十个类别的分数，用损失函数训练，再在独立测试集上评估，最后保存参数并检查重新加载后的输出。本文用同一套 `784→256→128→10` 网络走完这条链路，配套代码实际训练五轮，测试集准确率为 **96.35%**。这是本次 CPU 环境的结果，不代表所有设备或训练配置。[^实测]
 
 ## MNIST 与张量形状
 
@@ -79,7 +79,7 @@ python3 -m venv .venv
 .venv/bin/python mnist.py --device cpu --output ./mnist-run
 ```
 
-首次运行会下载 MNIST；后续复用输出目录中的数据。本文配套保存了实际命令、完整环境、运行日志、结果JSON与权重。若系统缺少可信根证书，应正确配置证书链，不禁用 TLS 校验。本次使用已安装 `certifi` 提供的可信根完成下载，确切命令保存在执行记录。
+首次运行会下载 MNIST；后续复用输出目录中的数据。本文列出运行命令、主要环境信息和结果。脚本将权重 `output.pth` 和 `结果.json` 写到指定输出目录，训练日志输出到终端。当前知识库中可核对的是正文代码与结果表。若系统缺少可信根证书，应正确配置证书链，不禁用 TLS 校验。原运行记录称使用了已安装的 `certifi` 提供的可信根。
 
 `--device mps` 仅在 `torch.backends.mps.is_available()` 为真时允许继续；还需要当前算子满足确定性算法要求，否则运行会失败并需如实处理。**本文没有执行 MPS 训练，以下结果全部来自 CPU。**
 
@@ -238,7 +238,7 @@ if __name__ == '__main__':
 - 保存后新建同架构模型，使用 `weights_only=True` 和同设备 `map_location` 加载；固定同一批1000张测试图，在相同float32、评估模式下比较。
 - 加载前后预测类别完全一致，Logits最大绝对误差 **0.0**，验收容差为 `rtol=0.0`、`atol=1e-6`。[^实测]
 
-保存的是 `state_dict`；`weights_only=True` 限制反序列化内容，不意味着任意陌生权重都可信。本文只重新加载自身本次生成的文件。原资料缺少可复核的预训练权重，因此不沿用索引88图片的0.9999概率；独立测试结果以上述脚本为准。
+保存的是 `state_dict`；`weights_only=True` 限制反序列化内容，不意味着任意陌生权重都可信。本文只重新加载自身本次生成的文件。第一份讲解使用预训练权重，在测试集索引 88 上演示数字 6 的 Softmax 分数。第二份讲解用训练集索引 90 演示预测。这些单图结果与本文脚本在独立测试集上的 96.35% 准确率对应不同的评估方式。
 
 ## 来源与版本
 
@@ -246,13 +246,13 @@ if __name__ == '__main__':
 | --- | --- | --- | --- | --- | --- | --- |
 | 原一 | 从零搭建神经网络，识别手写数字【PyTorch】【Transformer结构拆解】 | 隔壁的程序员老王 | 2025-11-27（原稿属性） | [视频](https://www.bilibili.com/video/BV1ypUkB7Eki) | Linear、张量、展平、Logits、Softmax | 原示例的模型结构与推理解释 |
 | 原二 | 30行代码训练模型 手写数字识别【PyTorch实战】 | 隔壁的程序员老王 | 2025-12-25（原稿属性） | [视频](https://www.bilibili.com/video/BV1SdBcB7EtG) | Dataset、DataLoader、损失、完整训练循环、Optimizer | 批量50、五轮、学习率0.01及训练流程 |
-| 数据 | torchvision.datasets.MNIST；to_tensor | PyTorch项目 | torchvision 0.29.0 | 已安装版本接口 | MNIST、MNIST.__getitem__、to_tensor | 下载、PIL转换、像素缩放；数量与类型由正文程序检查 |
-| 接口 | Linear；CrossEntropyLoss；Tensor.view；torch.load | PyTorch项目 | PyTorch 2.14.0 | 已安装版本接口 | 各同名对象 | 最后一维、Logits输入、步长约束、参数加载 |
+| 数据 | torchvision.datasets.MNIST；to_tensor | PyTorch项目 | torchvision 0.29.0 | [MNIST 源码](https://github.com/pytorch/vision/blob/v0.29.0/torchvision/datasets/mnist.py) 与 [to_tensor 源码](https://github.com/pytorch/vision/blob/v0.29.0/torchvision/transforms/functional.py) | MNIST、MNIST.__getitem__、to_tensor | 下载、PIL转换、像素缩放；数量与类型由正文程序检查 |
+| 接口 | Linear；CrossEntropyLoss；Tensor.view；torch.load | PyTorch项目 | PyTorch 2.14.0 | [Linear](https://github.com/pytorch/pytorch/blob/v2.14.0/torch/nn/modules/linear.py)、[损失](https://github.com/pytorch/pytorch/blob/v2.14.0/torch/nn/modules/loss.py#L1200)、[视图](https://github.com/pytorch/pytorch/blob/v2.14.0/torch/_tensor_docs.py)、[加载](https://github.com/pytorch/pytorch/blob/v2.14.0/torch/serialization.py#L1315) | 各同名对象 | 最后一维、Logits输入、步长约束、参数加载 |
 | 优化 | Optimizing Model Parameters | PyTorch项目 | 2026-09-06读取 | [官方教程](https://docs.pytorch.org/tutorials/beginner/basics/optimization_tutorial.html) | Full Implementation、Optimization Loop | 训练测试模式、梯度与优化顺序；官方示例为FashionMNIST，不能证明本文MNIST数值 |
 | 实测 | 本文正文中的MNIST完整检查程序 | 本文所列环境 | 2026-09-06运行 | 正文完整代码及文中结果 | main；环境、训练、测试及保存加载检查 | 本文CPU结果及验收断言 |
 
 [^原一]: 来源表“原一”；保留结构、张量及Softmax维度说明，不沿用缺权重的单例数值。
 [^数据]: 来源表“数据”及脚本对MNIST数量、形状、范围的断言。
-[^接口]: 来源表“接口”；快照从本次实际安装的PyTorch 2.14.0提取。
-[^优化]: 来源表“原二”“优化”；梯度为None另见API快照Optimizer.zero_grad说明。
+[^接口]: 来源表“接口”；对应 PyTorch 2.14.0 的版本化源码。
+[^优化]: 来源表“原二”“优化”；梯度为 None 的情形见 [Optimizer.zero_grad 源码说明](https://github.com/pytorch/pytorch/blob/v2.14.0/torch/optim/optimizer.py#L1048)。
 [^实测]: 来源表“实测”；测试与保存加载结果来自实际日志，未把CPU结果标作MPS。

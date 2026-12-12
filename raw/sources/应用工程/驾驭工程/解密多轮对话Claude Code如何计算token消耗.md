@@ -20,7 +20,7 @@ tags:
 
 ## 用 claude-tap 对比相邻请求
 
-此前使用的 `claude-trace` 通过修改 Claude Code 代码记录请求。作者使用 NPM 安装的 Claude Code 2.1.112 时可以运行该工具，但在 2.1.119 中已经无法继续使用；当时官方也已不再支持 NPM 安装。
+此前使用的 `claude-trace` 通过修改 Claude Code 代码记录请求。作者使用 NPM 安装的 Claude Code 2.1.112 时可以运行该工具，但在 2.1.119 中已经无法继续使用；作者还把当时的安装方式变化概括为停止支持 npm。这次实测能直接确认的是他所用的追踪工具在两个版本上的表现不同。
 
 作者改用 `claude-tap`。它在本地启动代理服务器和 Claude Code，使 API 流量经过代理转发，并在会话退出后生成 HTML 记录。页面既保留完整 JSON，也把 `tools`、`system`、`messages`、响应和 SSE 事件拆成独立模块。相邻请求的对比视图会高亮新增内容，把未变化内容显示为灰色。
 
@@ -30,7 +30,7 @@ tags:
 claude-tap --tap-live
 ```
 
-测试依次发送 `Hello`、`Fine` 和 `Thank you`，形成三次 API 请求。
+测试依次发送 `hello`、`fine` 和 `thank you`，形成三次 API 请求。
 
 ## 前缀缓存复用什么
 
@@ -38,7 +38,7 @@ claude-tap --tap-live
 
 Prompt Caching 的正式概念是 Prefix Caching，即前缀缓存。服务端对前缀计算 Hash；两次请求的前缀相同时，后一轮可以直接读取已经计算的缓存，变化位置之后的内容则需要重新计算。资料把匹配要求概括为字符必须保持一致：前部内容越稳定，后续对话越容易持续命中。
 
-本次首轮请求包含 31 个工具定义、Anthropic 编写的三段系统提示词，以及五个消息 Block。前四个 Block 是 Claude Code 注入的 Hook 配置、MCP 指南、Skill 列表和 `CLAUDE.md` 等项目上下文，最后一个才是 `Hello`。因此，用户输入之前的大段稳定内容可以作为可复用前缀。
+本次首轮请求包含 31 个工具定义、Anthropic 编写的三段系统提示词，以及五个消息 Block。前四个 Block 是 Claude Code 注入的 Hook 配置、MCP 指南、Skill 列表和 `CLAUDE.md` 等项目上下文，最后一个才是 `hello`。因此，用户输入之前的大段稳定内容可以作为可复用前缀。
 
 ## 第一轮：冷启动并写入缓存
 
@@ -48,11 +48,11 @@ Prompt Caching 的正式概念是 Prefix Caching，即前缀缓存。服务端�
 - `cache_creation_input_tokens`：48,654；
 - `cache_read_input_tokens`：0。
 
-6 个输入 Token 对应 `Hello` 及其格式；此前没有可读取的同一前缀缓存，因此 48,654 个 Token 首次写入缓存。这是本次三轮对话的冷启动。
+这 6 个 Token 按普通输入计量。作者将其归于 `hello` 和格式开销，汇总用量只提供分类计数。首轮没有缓存读取，另有 48,654 个 Token 写入缓存。这是本次三轮对话的冷启动。
 
 ## 第二轮：读取首轮前缀
 
-第二次请求的消息从一条增加到三条：原来的 `Hello`、Assistant 回复，以及新的用户消息 `Fine`。系统提示词和工具定义没有变化。
+第二次请求的消息从一条增加到三条：原来的 `hello`、Assistant 回复，以及新的用户消息 `fine`。系统提示词和工具定义没有变化。
 
 对应 `usage` 为：
 
@@ -60,11 +60,11 @@ Prompt Caching 的正式概念是 Prefix Caching，即前缀缓存。服务端�
 - `cache_creation_input_tokens`：24；
 - `cache_read_input_tokens`：48,654。
 
-`cache_read_input_tokens` 与上一轮的 `cache_creation_input_tokens` 完全相同，表示首轮写入的 48,654 Token 前缀全部命中。新增的 Assistant 回复和 `Fine` 共形成 24 个新的缓存写入 Token。
+`cache_read_input_tokens` 与上一轮的 `cache_creation_input_tokens` 完全相同，表示首轮写入的 48,654 Token 前缀全部命中。新增的 Assistant 回复和 `fine` 共形成 24 个新的缓存写入 Token。
 
 ## 第三轮：缓存随历史增长
 
-第三次请求又增加 Assistant 回复和用户消息 `Thank you`，消息总数从三条变为五条，其他前缀仍然保持不变。对应 `usage` 为：
+第三次请求又增加 Assistant 回复和用户消息 `thank you`，消息总数从三条变为五条，其他前缀仍然保持不变。对应 `usage` 为：
 
 - `input_tokens`：6；
 - `cache_creation_input_tokens`：29；

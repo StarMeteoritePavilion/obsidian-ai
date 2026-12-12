@@ -4,7 +4,7 @@ source: https://www.bilibili.com/video/BV1ZQ5u6bEJ7
 author: 张司机在路上
 published: 2026-05-12
 ingested: 2026-09-14
-updated: 2026-10-10
+updated: 2026-12-12
 tags:
   - AI
   - Claude Code
@@ -24,38 +24,31 @@ tags:
 
 ## 核心结论
 
-资料把 Claude Code 请求前缀表示为 `tools → system → CLAUDE.md／skills → messages`，并按位置从左到右列出四类缓存失效因素：切换模型、安装 MCP 后重载、修改 `CLAUDE.md` 或安装 Skill 后恢复 Session，以及超过默认五分钟 TTL。越靠左的变化，后续失去匹配的范围越大。
+前缀缓存按 `tools → system → messages` 的顺序匹配。在同一缓存范围和有效期内，变化越靠前，可复用的内容通常越少。实际成本还取决于前缀长度、缓存状态及后续请求数量。[[raw/sources/应用工程/驾驭工程/教你最大化Claude Code缓存命中来节省token#稳定前缀的实践原则|前缀稳定性]]
 
 ## 四类失效因素
 
-1. **模型变化**：Prompt Cache 复用的是模型计算出的 Key／Value Tensor，不同模型的架构和权重不同。资料以 Opus 累积十万个 Token 后切换 Sonnet 为例，说明 Sonnet 不能读取 Opus 的缓存；建议需要其他模型时使用独立 Subagent，再把结果交回主对话。
-2. **工具集合变化**：安装 MCP 本身不会立即改变当前 Session；使用 `/resume` 或 `/reload-plugins` 后，Claude Code 重新组装 `tools` 数组，新增工具会改变左侧前缀。
-3. **注入上下文变化**：资料所示 Skill 列表位于 `messages` 第二个 Block，`CLAUDE.md` 位于第三个 Block。二者在启动时读取，修改后通过 `/resume` 重建 `messages` 才会进入请求，同时使变化位置之后的缓存失去匹配。
-4. **TTL 过期**：超过五分钟没有新请求时，资料称服务端会删除默认缓存条目；下一次请求即使内容相同也需要重新写入。作者建议复杂任务在启动前设置 `export ENABLE_PROMPT_CACHING_1H=1`，把 TTL 延长到一小时。
+1. **模型切换**会改变生成 Key／Value Tensor 的架构或权重。Opus 累积的十万个 Token 缓存不能直接供 Sonnet 使用。需要其他模型协助时，可以用独立子 Agent 处理，再把结果交回主会话。2026 年 5 月的示例中，Explore 和 WebSearch 子 Agent 使用 Haiku，实际路由取决于配置。[[raw/sources/应用工程/驾驭工程/教你最大化Claude Code缓存命中来节省token#中途切换模型|模型与缓存]]
+2. **工具集合变化**可能改写请求最前面的 `tools`。恢复或重载时将新的完整定义加入前缀，会影响后面的缓存断点。支持延迟加载的连接可以保留原前缀。详见 [MCP 与缓存说明](https://code.claude.com/docs/en/prompt-caching#connecting-or-removing-an-mcp-server)。
+3. **消息注入内容变化**会从实际插入位置开始影响匹配。示例的 Skill 清单和 `CLAUDE.md` 分别位于 `block[2]` 和 `block[3]`。按[项目记忆说明](https://code.claude.com/docs/en/memory#how-claude-md-files-load)和 [Skill 更新说明](https://code.claude.com/docs/en/skills#live-change-detection)，根目录规则可在压缩后重读，子目录规则可按需加载，受监视的 Skill 目录可在会话内更新。
+4. **TTL 到期**后需要重新写入，命中则会重置计时。按[缓存有效期说明](https://code.claude.com/docs/en/prompt-caching#cache-lifetime)，订阅额度内的主会话与 API Key 请求可能分别采用一小时和五分钟。2026 年 5 月案例用 `ENABLE_PROMPT_CACHING_1H=1` 申请一小时，实际默认值和可配置项取决于版本、渠道与请求类型。
 
-资料采用的价格口径为：缓存读取 `0.1×`，五分钟缓存写入 `1.25×`，一小时缓存写入 `2×`。一小时 TTL 是否节省费用取决于请求间隔和可复用前缀长度，不能把作者对复杂任务的建议外推为所有会话的固定最优选择。
+按案例费率，缓存读取为普通输入价格的 `0.1×`，五分钟缓存写入为 `1.25×`，一小时缓存写入为 `2×`。只有额外的缓存命中节省足够多的重写成本时，延长 TTL 才能降低总费用。[[raw/sources/应用工程/驾驭工程/教你最大化Claude Code缓存命中来节省token#请求间隔超过五分钟|有效期与写入成本]]
 
-## 与后续 ToolSearch 资料的边界
+## 延迟加载与工具变更
 
-本资料讨论的是安装新 MCP 后，Claude Code 在恢复或重载时改变启动工具集合。后续 ToolSearch 资料讨论的是从启动时已经存在的 Deferred Tool 目录按需加载定义：在支持 `defer_loading` 与 `tool_reference` 的协议中，新定义不参与原缓存前缀 Hash，引用追加在历史末尾。两者处理的对象和时间点不同，不能把“按需加载可保持缓存”解释为“中途修改 MCP 配置永远不会影响缓存”。
+ToolSearch 从延迟工具目录按需取得定义。在支持 `defer_loading` 与 `tool_reference` 的协议中，新增的延迟定义不参与原前缀的哈希，引用追加到历史末尾。判断中途接入 MCP 是否影响缓存，要看网关和模型是否支持这套协议，以及客户端是否改写了已缓存的工具定义。
 
 ## 第三方代理中的 Attribution Header
 
-后续抓包补充了第五种来源特定的失效入口：Claude Code 2.1.119 在 System Prompt 第一块加入 `x-anthropic-billing-header`，其中 `cch` 在同一 Session 的三轮请求中依次为 `97bd6`、`24c2d`、`ead88`。这段内容位于三个缓存断点之前；第三方服务若把完整 System Prompt 纳入前缀 Hash，三个断点都会失去匹配。它与本页四类因素不同：不是用户中途修改配置，而是客户端主动改变最左侧系统文本。是否受影响取决于代理实现，必须抓包确认。（[[wiki/sources/Claude Code：第三方 API 的 cch 缓存失效与 Attribution Header|第三方 API 的 cch 缓存失效]]）
-
-## 证据边界
-
-- 四类因素的伤害排序来自资料按请求位置给出的教学判断；实际损失还取决于变化位置、前缀长度、缓存状态和后续请求数量。
-- `ENABLE_PROMPT_CACHING_1H=1`、五分钟默认 TTL 与价格倍率属于视频所示 Claude Code 和 Anthropic 产品口径，不能无条件外推到其他版本、模型或接入方式。
-- Explore Tool、WebSearch Tool 使用 Haiku 是资料对当时 Claude Code 行为的描述，不代表这些 Agent 始终固定使用同一模型。
-- 本资料说明客户端请求怎样变化以及计量如何受影响，不直接证明 Anthropic 服务端的完整 Hash、存储和淘汰实现。
+Claude Code 2.1.119 在第一个系统块加入 `x-anthropic-billing-header`。其中 `cch` 在同一会话的三轮请求中依次为 `97bd6`、`24c2d`、`ead88`。第三方代理若逐字匹配完整的 System Prompt，位于其后的三个断点都会失配。具体影响取决于代理对归因信息的处理方式。[[wiki/sources/Claude Code：第三方 API 的 cch 缓存失效与 Attribution Header|归因信息与缓存失效]]
 
 ## 关联
 
-- 多轮缓存计量：[[wiki/sources/Claude Code：多轮对话的前缀缓存与 Token 成本]]
-- 缓存内容与层级：[[wiki/sources/模型推理优化：KV Cache 与 Prompt Cache 的复用层级]]
-- 延迟工具加载：[[wiki/sources/Claude Code：ToolSearch 延迟加载与缓存保持]]
-- Claude Code 请求结构：[[wiki/sources/Claude Code：请求结构、SSE 与缓存 Token 计量]]
-- 通用成本边界：[[wiki/sources/模型推理优化：Token 成本、KV Cache 与缓存机制]]
-- 上下文治理：[[wiki/syntheses/上下文工程：有限窗口中的信息治理]]
-- Agent Harness：[[wiki/syntheses/驾驭工程：模型之外的 Agent Harness]]
+- [[wiki/sources/Claude Code：多轮对话的前缀缓存与 Token 成本]]
+- [[wiki/sources/模型推理优化：KV Cache 与 Prompt Cache 的复用层级]]
+- [[wiki/sources/Claude Code：ToolSearch 延迟加载与缓存保持]]
+- [[wiki/sources/Claude Code：请求结构、SSE 与缓存 Token 计量]]
+- [[wiki/sources/模型推理优化：Token 成本、KV Cache 与缓存机制]]
+- [[wiki/syntheses/上下文工程：有限窗口中的信息治理]]
+- [[wiki/syntheses/驾驭工程：模型之外的 Agent Harness]]

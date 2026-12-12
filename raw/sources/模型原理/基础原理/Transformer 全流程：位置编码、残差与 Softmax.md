@@ -16,7 +16,7 @@ tags:
 
 上一回的架构可以和原始 Transformer 论文中的图对上。论文里的图在左边。作者说，现代大语言模型基本上都只使用 Transformer 解码器的部分，所以右边是他简化后的样子，后面看右边即可。
 
-对应关系是：「今天天气真」对 Inputs；Token Embedding 对 Input Embedding，都是把文字转换成数字；MHA 多头注意力就是 Multi-Head Attention，只是缩写；FFN 前馈神经网络就是 Feed Forward，后面再加 Network，同样是缩写；这一整块是 Transformer Block，堆叠 N 次。最后的 Linear 线性投影对上图中的 Linear，变成一个词表大小的向量，每个位置标出各个词出现的可能性，也就是 Output Probabilities。
+对应关系是：「今天天气真」对 Inputs；Token Embedding 对 Input Embedding，都是把文字转换成数字；MHA 多头注意力就是 Multi-Head Attention，只是缩写；FFN 前馈神经网络就是 Feed Forward，后面再加 Network，同样是缩写；这一整块是 Transformer Block，堆叠 N 次。最后的 Linear 线性投影生成一个与词表等长的分数向量。再经过图中的 Softmax，才能得到输出概率（Output Probabilities）。
 
 这样就还剩三处：位置编码 Positional Encoding，残差连接和归一化 Add & Norm，以及最后的 Softmax。
 

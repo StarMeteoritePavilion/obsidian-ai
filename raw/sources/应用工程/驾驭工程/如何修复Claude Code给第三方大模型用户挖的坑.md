@@ -20,13 +20,13 @@ tags:
 
 # 如何修复Claude Code给第三方大模型用户挖的坑
 
-Claude Code 配置第三方 API 后，如果出现推理变慢、Token 消耗暴涨，问题不一定来自模型服务本身。Claude Code 从 2.1.36 开始，会在每个 API 请求的 System Prompt 第一块加入一行 `x-anthropic-billing-header`；其中的五位十六进制 `cch` 每次请求都会变化。第三方服务若把整段 System Prompt 原样纳入前缀 Hash，变化的 `cch` 就可能使缓存持续失效。
+Claude Code 配置第三方 API 后，如果出现推理变慢、Token 消耗暴涨，问题不一定来自模型服务本身。作者将这一行为追溯到 Claude Code 2.1.36。在他抓取的 2.1.119 请求中，客户端会在 System Prompt 第一块加入一行 `x-anthropic-billing-header`；其中的五位十六进制 `cch` 每次请求都会变化。第三方服务若把整段 System Prompt 原样纳入前缀 Hash，变化的 `cch` 就可能使缓存持续失效。
 
 这个问题只针对使用第三方 Anthropic 兼容代理、Bedrock 或本地 vLLM 等接入方式的场景。作者认为 Anthropic 自有服务会识别并特殊处理这段内容，但抓包无法直接观察服务端如何计算缓存键，因此这一点保留为作者推测。
 
 ## 每轮都会变化的 Billing Header
 
-作者用 `claude-tap` 对同一 Session 中的三次请求进行比较，用户依次输入 `Hello`、`Fine` 和 `Thank you`。三轮请求的首个 System Block 都包含类似内容：
+作者用 `claude-tap` 对同一 Session 中的三次请求进行比较，用户依次输入 `hello`、`fine` 和 `thank you`。三轮请求的首个 System Block 都包含类似内容：
 
 ```text
 x-anthropic-billing-header: cc_version=2.1.119.af2; cc_entrypoint=cli; cch=97bd6;
@@ -78,7 +78,7 @@ bun-anthropic/src/http/Attestation.zig
 
 作者将 `cch` 解释为客户端证明机制。Claude Code 使用 OAuth 登录，并把 Token 与 Pro 或 Max 订阅绑定。若其他程序从二进制中提取订阅 Token，再直接调用 API，就可能绕过按 Token 计费的普通接口。
 
-服务器端因此需要判断请求是否确实来自 Claude Code。JavaScript 层只知道固定占位符，Bun 的 Zig 原生层在发送前生成真实 `cch`，服务器再用它验证客户端来源。即使 OAuth Token 正确，缺少有效 Attestation 的请求也可能被拒绝。
+在作者对设计目的的推测中，服务器端需要判断请求是否确实来自 Claude Code。JavaScript 层只知道固定占位符，Bun 的 Zig 原生层在发送前生成真实 `cch`，作者推测服务端会据此验证客户端来源。这次抓包只展示了客户端发出的字段。即使 OAuth Token 正确，缺少有效 Attestation 的请求也可能被拒绝。
 
 这套机制并非不可复现。作者展示的 GitHub 项目 `sub2api` 已经实现相关 `cch` 计算，说明原生层逻辑已经被开源社区分析。该案例只用于说明机制边界，不改变本次问题的处理范围：第三方模型服务不需要 Claude Code 的订阅 Attestation，却可能因为这段变化文本失去 Prompt Cache。
 

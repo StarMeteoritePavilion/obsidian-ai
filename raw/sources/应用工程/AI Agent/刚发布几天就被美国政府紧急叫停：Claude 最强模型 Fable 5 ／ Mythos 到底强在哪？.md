@@ -24,7 +24,7 @@ updated: 2026-09-06
 
 - **2026年6月9日**：Anthropic 官方正式发布 Claude Fable 5 与 Claude Mythos 5。
 - **2026年6月12日**：Anthropic 发布暂停访问公告。公告称公司收到了美国政府的出口管制指令（注：此属于厂商的一手声明，暂未取得/公布政府命令全文）。
-- **2026年7月1日**：官方发布页显示服务已恢复更新与访问。
+- **2026年7月1日**：官方发布页更新，宣布两款模型已重新部署并恢复访问。
 
 ## 同一底座的四层区别架构
 
@@ -32,7 +32,7 @@ Fable 5 与 Mythos 5 不是完全不同的模型家族，而是同一底层能�
 
 1. **底层模型能力**：Fable 5 与 Mythos 5 共享相同的高能力底座，具备同等的推理、代码理解与 Agentic Execution 基础。两者的区别不在于参数或基础智能的强弱。
 2. **安全分类器 (Security Classifier)**：Fable 5 在服务层增加了一套分类器，专门判断用户的请求是否涉及网络安全、生物、化学、模型蒸馏等高风险领域。
-3. **自动回退机制 (Fallback)**：当分类器触发时，Fable 5 不仅可以拒绝回答，还可以通过系统配置自动回退到能力稍弱且更安全的 Opus 4.8。早期数据同时显示，超过 95% 的 Fable 5 会话 (sessions) 不会触发回退。
+3. **自动回退机制 (Fallback)**：按发布页的说明，当分类器判定请求属于上述领域时，系统会自动交给 Opus 4.8 响应，并告知用户。早期数据同时显示，超过 95% 的 Fable 5 会话 (sessions) 不会触发回退。
 4. **访问政策 (Access Policy)**：Fable 5 面向普通用户和开发者开放；Mythos 5 则去除了部分高风险门控，仅面向经过严格审查的网络安全团队、关键基础设施机构和 Project Glasswing 合作伙伴开放。
 
 ## 从模型能力转向 Agentic Execution
@@ -90,6 +90,6 @@ Mythos 5 代表着高能力的 Agent 底座，Fable 5 则是同一能力经过�
 
 | 文内编号 | 准确标题 | 作者/机构 | 发布日期/版本 | URL | 章节/表格定位 | 支持范围 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 原视频 | 刚发布几天就被美国政府紧急叫停：Claude 最强模型 Fable 5 ／ Mythos 到底强在哪？ | 唐国梁Tommy | 2026-06-15 | https://www.bilibili.com/video/BV1yyjN6vEZz | 原稿全文 | 文章选题与转述历史，不代替官方原件 |
+| 原视频 | 刚发布几天就被美国政府紧急叫停:Claude 最强模型 Fable 5 / Mythos 到底强在哪? | 唐国梁Tommy | 2026-06-15 | https://www.bilibili.com/video/BV1yyjN6vEZz | 原稿全文 | 文章选题与转述历史，不代替官方原件 |
 | 发布 | Claude Fable 5 and Claude Mythos 5 | Anthropic | 2026-06-09；2026-07-01 更新 | https://www.anthropic.com/news/claude-fable-5-mythos-5 | 发布说明、Evaluating、Safety classifiers、A new data retention policy、Availability | 同底座、回退、会话分母、报价、厂商案例与数据政策 |
 | 暂停 | Statement on the US government directive to suspend access to Fable 5 and Mythos 5 | Anthropic | 2026-06-12 | https://www.anthropic.com/news/fable-mythos-access | 首两段及结尾合规声明 | 厂商称收到政府出口管制指令并暂停访问；非政府命令原件 |

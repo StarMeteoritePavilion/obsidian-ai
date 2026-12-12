@@ -17,13 +17,15 @@ tags:
 
 # FlashAttention为什么又快又节省GPU显存？
 
-FlashAttention 计算的是标准 Attention，并没有省略 $n\times n$ 个注意力分数中的任何一项。它的主要优化对象不是乘法数量，而是数据在 GPU 的 HBM 与片上 SRAM 之间的搬运：通过算子融合、Online Softmax 和 Tiling，让中间结果尽量在 SRAM 中计算和消费，不再把完整的注意力分数矩阵写入 HBM。
+以没有掩码的稠密自注意力为例，FlashAttention 仍需计算 $n\times n$ 个注意力分数。它的主要优化对象不是乘法数量，而是数据在 GPU 的 HBM 与片上 SRAM 之间的搬运：通过算子融合、Online Softmax 和 Tiling，让中间结果尽量在 SRAM 中计算和消费，不再把完整的注意力分数矩阵写入 HBM。
 
 ## 论文基准给出的结果
 
-资料引用 FlashAttention 论文的一组 Benchmark：同样训练 GPT-2，Hugging Face 实现需要 10 天，NVIDIA Megatron-LM 需要 5 天，FlashAttention 需要 2.5 天，所得模型质量相同。资料还称“显存读写”从 35 GB 降至 4.4 GB，约缩小 8 倍。
+讲解将 GPT-2 训练时间概括为 10 天、5 天和 2.5 天。[FlashAttention 论文表 2](https://arxiv.org/pdf/2205.14135v2)给出的 GPT-2 small 实验使用 8 张 A100。Hugging Face、Megatron-LM 和 FlashAttention 三种实现的训练时间分别为 9.5 天、4.7 天和 2.7 天，OpenWebText 困惑度均为 18.2。
 
-“35 GB 到 4.4 GB”在资料中被称为显存读写，但视频没有说明它表示峰值占用、累计 I/O 量还是其他显存指标，因此本文保留来源名称，不改写为更具体的指标。资料发布时还把 FlashAttention 类算法称为现代大模型技术栈中的默认选择，并列举 PyTorch 2、Hugging Face 和 vLLM；这是一项发布时概括，不代表这些项目的所有版本与全部 Attention 路径都固定使用同一实现。
+讲解还给出“显存读写从 35 GB 降至 4.4 GB”的说法。论文图 2 左图对应另一组实验，测量 A100 上 GPT-2 medium 的注意力前向与反向计算，序列长度 1,024，头维度 64，16 个头，批量 64。标准注意力与 FlashAttention 的 HBM 读写量分别为 40.3 GB 和 4.4 GB，前者约为后者的 9.2 倍。这一指标衡量传输的数据总量，与峰值显存占用分开统计。
+
+资料发布时还把 FlashAttention 类算法称为现代大模型技术栈中的默认选择，并列举 PyTorch 2、Hugging Face 和 vLLM；这是一项发布时概括，不代表这些项目的所有版本与全部 Attention 路径都固定使用同一实现。
 
 ## GPU 的存储层级
 
@@ -45,7 +47,7 @@ $$
 \operatorname{Attention}(Q,K,V)=\operatorname{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V
 $$
 
-资料把 $n$ 描述为可增长到十万甚至百万量级的上下文长度，把 $d$ 描述为常见取值 32、64 或 128 的 Head Dimension。$Q$、$K$、$V$ 与输出 $O$ 的形状为 $n\times d$，分数矩阵与 Softmax 概率矩阵则为 $n\times n$。这些整块矩阵无法装进示例 SRAM；单个 Token 对应的 $q$、$k$、$v$、$o$ 向量只有若干 KB，可以完整放入。
+资料把 $n$ 描述为可增长到十万甚至百万量级的上下文长度，把 $d$ 描述为常见取值 32、64 或 128 的 Head Dimension。$Q$、$K$、$V$ 与输出 $O$ 的形状为 $n\times d$，分数矩阵与 Softmax 概率矩阵则为 $n\times n$。长序列下，完整的分数和概率矩阵远超单个 SM 可用的 SRAM。以头维度 128、每个数值 2 字节为例，单个 Token 的 $q$、$k$、$v$、$o$ 四个向量合计 1,024 字节，可以放入片上存储。
 
 这一区分是后续推导的起点：矩阵放不下，单行或小块可以放下，因此算法需要逐行或分块处理，而不是在 HBM 中物化全部中间矩阵。
 
@@ -165,7 +167,7 @@ $$
 
 ## Tiling 让 SRAM 与 Tensor Core 得到利用
 
-逐个处理 $q$、$k$、$v$ 便于推导，却无法充分利用 SRAM 容量和 Tensor Core。实际 FlashAttention 会把 $Q$、$K$、$V$ 切成 Tile：外层循环一次把一批 Query 搬入 SRAM，内层循环按块扫描 $K$ 和 $V$。
+逐个处理 $q$、$k$、$v$ 便于推导，却无法充分利用 SRAM 容量和 Tensor Core。FlashAttention 会把 $Q$、$K$、$V$ 切成 Tile。讲解以 Query 块为外层，内层按块扫描 $K$ 和 $V$。原论文算法 1 的循环顺序相反，外层遍历 $K$、$V$ 块，内层读取并更新各个 Query 块对应的状态。
 
 标量形式的最大值 $m$ 与分母 $d$ 随之变成按多行维护的向量，单个输出向量 $o$ 也变成一批输出组成的矩阵。每次算出一个小块分数后，就在 SRAM 中立即更新这一批行的 $m$、$d$ 和 $O$，使用完成后丢弃小块分数；所有 $K$、$V$ Tile 扫描结束后，才把最终输出 Tile 写回 HBM。
 
@@ -179,4 +181,4 @@ FlashAttention 在资料中被归纳为三项关键技术：
 2. **Online Softmax**：用最大值、分母和输出的修正因子实现边扫描边更新，是稳定融合能够成立的前提。
 3. **Tiling**：从一次搬运一个向量扩展为一次搬运一个矩阵小块，利用 SRAM 容量与 Tensor Core 并行算力。
 
-算法仍然计算完整的 $n\times n$ 注意力分数，没有降低标准 Attention 的分数数量。节省的是 HBM 与 SRAM 之间的额外传输，以及完整中间矩阵的 HBM 存储。现代 GPU 上的优化很多时候并非少做乘法，而是减少等待访存。
+上述无掩码稠密注意力仍计算完整的 $n\times n$ 个分数。因果注意力可以跳过完全被屏蔽的未来块。节省的是 HBM 与 SRAM 之间的额外传输，以及完整中间矩阵的 HBM 存储。现代 GPU 上的优化很多时候并非少做乘法，而是减少等待访存。

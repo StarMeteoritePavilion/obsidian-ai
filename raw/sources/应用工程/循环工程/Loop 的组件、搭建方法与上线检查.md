@@ -49,6 +49,8 @@ Addy的实践文强调，判断停止的模型不等于独立内容审查者。�
 
 ## 五步搭建一个有边界的循环
 
+第四期原先的步骤依次为启动 `/loop`、读取 CI 与 Issue、加入状态文件、以 `/goal` 检查停止条件、用 Worktree 隔离并行任务。课程把第四步类比为 Maker 与 Checker 分离，官方文档对停止评估器的独立检查能力另有限定。下面将这些步骤整理为适用于不同工具的实施建议。
+
 1. **先定义一次有终点的工作**：写明成功条件、允许目录、最大成本或轮数，以及失败后交给谁。先验证一次执行，再添加定时触发。
 2. **接入发现源**：读取指定CI、Issue或Commit，把发现与来源绑定；保存已处理标识，防止下一轮重复提交同一改动。
 3. **增加持久状态**：保存任务、尝试、验证结果和未完成项。不能只靠对话记忆，也不能把“已尝试”当“已完成”。
@@ -59,14 +61,14 @@ Addy的实践文强调，判断停止的模型不等于独立内容审查者。�
 
 ## 平台侧栏：/loop与/goal的生命周期
 
-以下来自2026-09-07读取的Claude Code官方文档，代表当时文档行为，不保证原视频发布时已有全部能力。[^定时][^目标]
+本节以 2026-09-07 读取的 Claude Code 官方文档为基础，周期任务期限另列后续版本的变化。[^定时][^目标]
 
 | 写法或能力 | 文档行为与限制 |
 | --- | --- |
 | `/loop 5m check the deploy` | 按固定间隔重复提示；秒数向上取整到分钟，不能认为任意秒级精准调度 |
 | `/loop check the deploy` | 每轮动态选择间隔；文档列出特定第三方平台／关闭特性拉取场景需要v2.1.248及以上的差异 |
 | `/loop` | 使用默认维护提示；存在`.claude/loop.md`时优先用项目文件，否则查看`~/.claude/loop.md`，都不存在才使用内置提示 |
-| Session定时任务 | 需要本机及会话运行；周期任务创建7天后过期；新对话清除，会话恢复可恢复未过期任务 |
+| Session定时任务 | 需要本机及会话运行。原记录的 7 天期限对应 v2.1.330 之前的版本，旧版用 `CronCreate` 创建的周期任务保留该期限。按 2026-12-12 核对的[官方说明](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry)，v2.1.330 起新建周期任务的期限为 30 天。恢复会话可恢复符合条件且未过期的任务 |
 | Cloud Routines | 可独立于本机会话运行；新鲜克隆不等于拥有本机未提交文件和本地工具 |
 | `/goal` | 每轮后由另一个模型检查条件；不自动改变权限模式，也不自行执行验收工具 |
 
@@ -114,8 +116,8 @@ Backpressure指把质量反馈送回生成过程，让失败阻止继续推进�
 
 | 文内编号 | 准确标题 | 作者/机构 | 发布日期/版本 | URL | 章节/表格定位 | 支持范围 |
 | --- | --- | --- | --- | --- | --- | --- |
-| B22 | 第三期：Loop 该怎么搭？ | 晴天AI实战 | 2026-07-25 | https://www.bilibili.com/video/BV1GB3g67EnG | 全文 | 五动作、六组件、三类反馈教学组织 |
-| B24 | 第四期：搭好 Loop ≠ 能上线？ | 晴天AI实战 | 2026-07-27 | https://www.bilibili.com/video/BV11i3w61EKQ | 全文 | 共用设施、五步落地和上线清单 |
+| B22 | 循环工程 \| loop 该怎么搭？ | 晴天AI实战 | 2026-07-25 | https://www.bilibili.com/video/BV1GB3g67EnG | 全文 | 五动作、六组件、三类反馈教学组织 |
+| B24 | 循环工程 \| 搭好 loop ≠ 能上线？ | 晴天AI实战 | 2026-07-27 | https://www.bilibili.com/video/BV11i3w61EKQ | 全文 | 共用设施、五步落地和上线清单 |
 | 组成 | Loop Engineering | Addy Osmani | 2026-06-08 | https://addyo.substack.com/p/loop-engineering | 组件与每日流程 | 作者描述，不等同Chrome团队官方运行审计 |
 | 实践 | Practical Loop Engineering | Addy Osmani | 2026-08-14 | https://addyosmani.com/blog/practical-loop-engineering/ | goal与独立审查、生命周期 | 作者实践与边界 |
 | 定时 | Run prompts on a schedule | Anthropic | 2026-09-07读取 | https://code.claude.com/docs/en/scheduled-tasks | 调度对照及/loop各节 | 当前文档语法和生命周期 |

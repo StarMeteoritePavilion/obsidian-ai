@@ -4,7 +4,7 @@ source: https://www.bilibili.com/video/BV1GHP4zZESk
 author: 唐国梁Tommy
 published: 2026-03-06
 ingested: 2026-09-02
-updated: 2026-10-10
+updated: 2026-12-12
 tags:
   - AI
   - 模型架构
@@ -15,37 +15,46 @@ tags:
 
 # 长序列建模：Memory Caching
 
-原始资料：[[raw/sources/模型原理/模型架构/RNN不再“金鱼记忆”！一篇论文讲透Memory Caching，Mamba长上下文终于能打了|RNN 不再“金鱼记忆”]]
+来源　[[raw/sources/模型原理/模型架构/RNN不再“金鱼记忆”！一篇论文讲透Memory Caching，Mamba长上下文终于能打了|Memory Caching 与递归模型的长程记忆]]
 
-## 核心问题
+Memory Caching 为递归模型保存分段状态，让可查询的历史容量随段数增长。它缓解固定大小的递归状态难以保留长程信息的问题，代价是额外存储和检索。密集 Transformer 的 KV Cache 则随历史长度线性增长，训练和 Prefill 含平方级注意力计算，缓存 K/V 后 Decode 的单步扫描为线性计算。[[raw/sources/模型原理/模型架构/RNN不再“金鱼记忆”！一篇论文讲透Memory Caching，Mamba长上下文终于能打了#先分清状态容量与计算量|状态容量与计算量]]
 
-密集 Transformer 的 KV Cache 容量随历史长度线性增长，训练与 Prefill 含平方级注意力计算，缓存 K/V 后的 Decode 单步扫描为线性计算。固定容量的递归记忆面临长程召回瓶颈；Memory Caching 保存分段状态，使可查询的历史容量随段数增长。Linear Attention、Mamba 与 Titans 的内部结构不同，不能全部归为同一种传统 RNN。（[[raw/sources/模型原理/模型架构/RNN不再“金鱼记忆”！一篇论文讲透Memory Caching，Mamba长上下文终于能打了#先分清状态容量与计算量|原文：容量与计算量]]）
+## 分段写入和查询
 
-这一问题位于模型架构层，不等同于应用层的上下文裁剪、RAG 或摘要压缩。二者都处理有限信息预算，但前者改变模型如何保存和查询序列状态，后者决定哪些外部信息进入当前窗口。
+序列按固定长度切段并保存段末状态。当前 Token 查询段内在线记忆和已完成的历史段，由跨段聚合器组合结果。段间可以接续上一段的终态，也可以独立初始化。训练时梯度是否跨段传播取决于实现。缓存状态与截断梯度是两个不同选择。[[raw/sources/模型原理/模型架构/RNN不再“金鱼记忆”！一篇论文讲透Memory Caching，Mamba长上下文终于能打了#分段写入、缓存与查询|分段状态与训练]]
 
-## 方法结构
+分段器、段内递归模块和跨段聚合器可以分别配置，因而可接入 Linear Attention、Mamba、Titans 等内部结构不同的记忆模块。RAG 与摘要压缩则在应用层决定哪些外部信息进入当前窗口。
 
-序列按固定长度切段并保存段末状态。当前 Token 查询段内在线记忆与已完成历史段，再由跨段聚合器组合结果。段间既可接续上一段终态，也可独立初始化；历史状态参与训练时，梯度路径依具体实现，不能把推理缓存直接当作梯度截断。（[[raw/sources/模型原理/模型架构/RNN不再“金鱼记忆”！一篇论文讲透Memory Caching，Mamba长上下文终于能打了#分段写入、缓存与查询|原文：分段与训练边界]]）
+## 四种跨段聚合策略
 
-资料介绍四种策略：Residual Memory 等权聚合所有段；GRM 根据当前 Token 与各段摘要的相关性动态分配权重；Memory Soup 先组合记忆参数再查询；Sparse Selective Caching（SSC）只加载和查询选中的 Top-k 状态，但对全部摘要评分与选段的成本仍随历史段数增长，不能把完整检索成本写成固定值。（[[raw/sources/模型原理/模型架构/RNN不再“金鱼记忆”！一篇论文讲透Memory Caching，Mamba长上下文终于能打了#四种聚合策略|原文：聚合策略]]）
+- **Residual Memory**　等权聚合所有段的查询结果。
+- **Gated Residual Memory（GRM）**　按当前 Token 与各段摘要的相关性动态加权。
+- **Memory Soup**　先混合各段的记忆参数，再执行一次查询。
+- **Sparse Selective Caching（SSC）**　对全部段摘要评分，只加载和查询 Top-k 状态。固定 $k$ 限制了大状态的读取数，评分与选段开销仍随段数增加。[[raw/sources/模型原理/模型架构/RNN不再“金鱼记忆”！一篇论文讲透Memory Caching，Mamba长上下文终于能打了#四种聚合策略|四种聚合策略]]
 
-论文 v1 第 3.1 节将 GRM 定义为 Gated Residual Memory。GRM 与 Memory Soup 仅在查询算子对记忆参数线性且使用相同权重时等价；DLA、Titans 的深度或非线性记忆不能自动满足该条件。（[[raw/sources/模型原理/模型架构/RNN不再“金鱼记忆”！一篇论文讲透Memory Caching，Mamba长上下文终于能打了#GRM 与 Memory Soup 何时等价|原文：等价条件]]）
+若第 $s$ 段的记忆为 $M_s$，查询为 $q$，两种路径采用相同权重 $w_s$，且查询算子对记忆参数线性，则 GRM 与 Memory Soup 满足
 
-## 设计取舍
+$$
+\sum_s w_s(M_s q)=\left(\sum_s w_sM_s\right)q.
+$$
 
-Memory Caching 把分段器、段内 RNN 与跨段聚合器解耦，可以接入 Linear Attention、Mamba、Titans 等不同记忆模块。相应代价是检查点缓存随段数线性增长，深度记忆模块的显存占用需要单独测量。
+DLA、Titans 等深度或非线性记忆通常不具备该线性条件。先加权混合多个 MLP 的参数再计算，与先分别计算各 MLP 的输出再加权求和，可能得到不同结果。[[raw/sources/模型原理/模型架构/RNN不再“金鱼记忆”！一篇论文讲透Memory Caching，Mamba长上下文终于能打了#GRM 与 Memory Soup 何时等价|等价条件]]
 
-段长成为效率与召回之间的连续旋钮：短段保存更多检查点并提高检索成本，长段更接近固定容量递归记忆。论文只在段长为 1、特定向量值且无 Value 的记忆形式下推导门控全局注意力，不能推广为任意 Mamba／Titans 与 Transformer 等价。（[[raw/sources/模型原理/模型架构/RNN不再“金鱼记忆”！一篇论文讲透Memory Caching，Mamba长上下文终于能打了#段长、容量与树状分段|原文：段长与复杂度]]）
+## 段长与检索成本
 
-论文比较等长分段与 Fenwick 树式对数分段；后者减少访问段数，使全序列复杂度含 $O(L\log L)$ 项，却让部分长历史压入单个状态。论文把该消融中的召回劣势归因于分辨率分配，不能推广为所有树状记忆必然更差。（[[raw/sources/模型原理/模型架构/RNN不再“金鱼记忆”！一篇论文讲透Memory Caching，Mamba长上下文终于能打了#段长、容量与树状分段|原文：树状分段边界]]）
+设序列长 $L$、段长 $S$、每份记忆占用 $m$、查询一份记忆的成本为 $c$。维度固定时，缓存规模约为 $O(Lm/S)$，遍历全部历史段的单步额外成本约为 $O(Lc/S)$，全序列聚合含 $O(L^2c/S)$ 项。短段保留更多检查点，长段需要把更多历史压入单个状态。只有在段长为 1、特定向量值且无 Value 的记忆形式下，论文第 3.5 节才推导出门控全局注意力。
 
-## 实验边界
+Fenwick 树式对数分段减少访问段数，使全序列复杂度含 $O(L\log L)$ 项。与等长分段相比，部分很长的历史只保留一个状态。论文将该组消融中的召回劣势归因于这种分辨率分配。[[raw/sources/模型原理/模型架构/RNN不再“金鱼记忆”！一篇论文讲透Memory Caching，Mamba长上下文终于能打了#段长、容量与树状分段|段长与树状分段]]
 
-论文 v1 Table 2 的 S-NIAH-3（UUID）16K 列显示：DLA 加 GRM 后从 4.0% 提高到 18.2%，Titans（LMM）从 21.2% 提高到 32.2%，均仍低于 Transformer 的 40.8%。另一套 Table 1 常识推理设置为 1.3B 参数、100B 训练 Token、4K 训练上下文和默认段长 256：Titans + GRM 为 58.33%，自身基线为 56.82%，Samba 为 54.46%，Transformer++ 为 53.19%。这些结果只属于对应模型与协议，不是其他系统的性能保证。（[[raw/sources/模型原理/模型架构/RNN不再“金鱼记忆”！一篇论文讲透Memory Caching，Mamba长上下文终于能打了#论文实验支持什么|原文：实验设置与结果]]）
+## 长程检索与常识推理
 
-## 关联
+[Memory Caching v1](https://arxiv.org/html/2602.24281v1) 表 2 的 S-NIAH-3（UUID）16K 实验中，加入 GRM 后，DLA 从 4.0% 升至 18.2%，Titans（LMM）从 21.2% 升至 32.2%，两者仍低于 Transformer 的 40.8%。
 
-- 应用层上下文治理：[[wiki/syntheses/上下文工程：有限窗口中的信息治理]]
-- 窗口、Attention 与 KV Cache：[[wiki/sources/上下文工程：第二期 窗口与 Token]]
-- 上下文压缩与 KV 缓存优化边界：[[wiki/sources/上下文工程：第五期 上下文工程压缩]]
-- Transformer 块级稀疏注意力：[[wiki/sources/模型架构：MoBA 混合块注意力]]
+表 1 的常识推理实验另用 1.3B 参数、100B 训练 Token、4K 训练上下文和默认段长 256。Titans 加 GRM 为 58.33%，自身基线为 56.82%，Samba 为 54.46%，Transformer++ 为 53.19%。两组实验的任务和训练条件不同。[[raw/sources/模型原理/模型架构/RNN不再“金鱼记忆”！一篇论文讲透Memory Caching，Mamba长上下文终于能打了#论文实验支持什么|实验设置与结果]]
+
+## 相关主题
+
+- [[wiki/syntheses/上下文工程：有限窗口中的信息治理]]
+- [[wiki/sources/上下文工程：第二期 窗口与 Token]]
+- [[wiki/sources/上下文工程：第五期 上下文工程压缩]]
+- [[wiki/sources/模型架构：MoBA 混合块注意力]]

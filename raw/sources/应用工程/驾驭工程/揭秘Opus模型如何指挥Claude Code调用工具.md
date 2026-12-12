@@ -34,7 +34,7 @@ tags:
 Claude Code 调用 Bash 工具，在本地执行：
 
 ```bash
-git status && echo "\n---DIFF---" && git diff
+git status && echo "---DIFF---" && git diff
 ```
 
 该工具调用的 Description 为 `Show git status and diff`。命令返回当前 `main` 分支的状态、两个已修改文件的 Diff，以及未跟踪文件；抓包工具自身生成的 `.traces/` 也出现在随后返回的状态中。
@@ -74,6 +74,6 @@ Opus 读取 `tool_result` 后返回普通文本，说明当前位于 `main` 分�
 
 ## 客户端工具与服务器端工具
 
-资料按执行位置区分两类工具。Bash、Edit 等 Client-executed Tool 在用户电脑上执行：模型发指令，Claude Code 客户端完成实际动作。WebSearch、WebFetch 等 Server-executed Tool 则由 Anthropic 服务器执行，客户端只接收结果。
+资料按执行位置区分两类工具。Bash、Edit 等 Client-executed Tool 在用户电脑上执行：模型发指令，Claude Code 客户端完成实际动作。作者把网页搜索和抓取作为远端工具的例子。判断执行位置还需区分 Claude Code 的工具名与底层 API 事件。后续搜索实验中，主模型发出 `WebSearch` 的 `tool_use`，客户端另行请求后，才出现对应 `web_search` 的 `server_tool_use`。本次 Git 示例只展示了本地执行。
 
 本次案例展示的是客户端工具闭环。下一篇将继续拆解 WebSearch 这类服务器端工具如何完成搜索并把结果交回主模型。

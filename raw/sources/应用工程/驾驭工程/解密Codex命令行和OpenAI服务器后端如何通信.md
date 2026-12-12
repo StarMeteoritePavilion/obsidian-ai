@@ -15,7 +15,7 @@ tags:
 
 # 解密Codex命令行和OpenAI服务器后端如何通信
 
-一次只有 `hello` 的 Codex 请求，模型仅回复“Hello. What would you like to work on?”，但抓包记录的总用量达到 14,708 Token。其中输入为 14,694 Token，缓存命中 2,432 Token，输出只有 14 Token。真正占据上下文的不是 `hello`，而是 Codex 在请求中同时携带的系统规则、运行时配置、项目上下文和工具定义。
+一次只有 `hello` 的 Codex 请求，模型仅回复“Hello. What would you like to work on?”，但抓包记录的总用量达到 14,708 Token。其中 14,694 个输入 Token 已包含 2,432 个缓存命中 Token，输出只有 14 个 Token。真正占据上下文的不是 `hello`，而是 Codex 在请求中同时携带的系统规则、运行时配置、项目上下文和工具定义。
 
 ## 从抓包记录观察 Coding Agent
 
@@ -55,7 +55,7 @@ tags:
 请求体尾部还有三项值得关注的参数：
 
 - `reasoning.effort` 为 `high`，表示该轮使用高推理强度。
-- `store` 为 `false`，资料将其解释为服务端不留存对话状态，由当前使用 HTTPS 的 Codex 客户端在每次请求中发送完整记录。资料同时称，使用 WebSocket 时该值会变为 `true`，并只发送新增上下文；这是作者对所抓版本的观察，不是所有 Codex 版本的固定协议。
+- 本次 HTTPS 请求的 `store` 为 `false`。作者据此推测，切换到 WebSocket 后该值会变成 `true`，客户端只发送新增上下文。同期 [Codex 请求构造代码](https://github.com/openai/codex/blob/d1209bddfce79e8f6cafd7f9212a2df6915aec5d/codex-rs/core/src/client.rs#L809-L825) 依据提供方是否为 Azure Responses 端点设置 `store`。能否增量发送则由[连接复用逻辑](https://github.com/openai/codex/blob/d1209bddfce79e8f6cafd7f9212a2df6915aec5d/codex-rs/core/src/client.rs#L1046-L1129)检查上一响应 ID、请求参数和输入前缀。
 - `prompt_cache_key` 用于 OpenAI 提示词缓存。该视频只标出参数及其用途，把具体机制留到后续视频。
 
 ## 响应的内容与 Token 用量
@@ -68,4 +68,4 @@ tags:
 
 资料将 Claude Opus 4.8 与 GPT-5.5 发布时的标准价格放在一起对比。Claude Opus 4.8 每百万 Token 的基础输入、一小时缓存写入、缓存命中和输出价格分别为 5、10、0.5 和 25 美元。GPT-5.5 在短上下文档位的输入、缓存输入和输出价格分别为 5、0.5 和 30 美元；长上下文档位分别为 10、1 和 45 美元。画面以 272K Token 区分短上下文与长上下文。
 
-OpenAI 的 `usage` 没有单列缓存写入，Anthropic 则对缓存写入与命中分别定价。作者据此将 Claude Code 视为更偏向开发者自主控制 `cache_control` 的 To B 产品，将 Codex 视为自动管理缓存、定价更容易理解的 To C 产品。这是作者对当时产品定位与价格结构的解释，不是两类用户或缓存实现的通用分类。
+这次 GPT-5.5 抓包的 `usage` 没有单列缓存写入。作者展示的 Anthropic 价格表则分别列出缓存写入和命中价格。作者据此将 Claude Code 视为更偏向开发者自主控制 `cache_control` 的 To B 产品，将 Codex 视为自动管理缓存、定价更容易理解的 To C 产品。这是作者对当时产品定位与价格结构的解释，不是两类用户或缓存实现的通用分类。

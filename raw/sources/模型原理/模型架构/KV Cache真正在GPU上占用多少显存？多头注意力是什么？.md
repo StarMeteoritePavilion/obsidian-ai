@@ -20,13 +20,13 @@ Prompt Cache 复用的是提示词上下文对应的 KV Cache。这份缓存不�
 
 ## KV Cache 保存的是 Key 和 Value
 
-Transformer 通过 Attention 在上下文中寻找与当前 Token 最相关的信息。Token 的 Embedding 被投影为 Query、Key 和 Value，其计算可写为：
+Transformer 通过 Attention 在上下文中寻找与当前 Token 最相关的信息。各层把当前输入表示投影为 Query、Key 和 Value，其计算可写为：
 
 $$
 \operatorname{Attention}(Q,K,V)=\operatorname{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V
 $$
 
-在 Decode 阶段，每生成一个新 Token，模型都会产生新的 Query，再用它匹配所有旧 Key 并对旧 Value 加权求和。Query 每步都会更新，用完即可丢弃；历史 Key 和 Value 却会被后续每一步重复使用，因此需要持续保存。
+在 Decode 阶段，标准因果自注意力对新位置计算 Query、Key 和 Value，再用这个 Query 匹配包括当前位置在内的可见 Key，对相应的 Value 加权求和。Query 每步都会更新，用完即可丢弃；历史 Key 和 Value 却会被后续每一步重复使用，因此需要持续保存。
 
 假设提示词长度为 $n$ 个 Token，单个 Head 中每个 Token 的向量维度为 $d$，那么 Key 和 Value 矩阵都是 $n\times d$。单层、单组 KV 的缓存大小为：
 
@@ -52,7 +52,7 @@ $$
 
 真实 Transformer 会堆叠多层 Decoder。每层通常包含 Masked Multi-Head Attention、Add & Norm、Feed Forward 和另一个 Add & Norm。Feed Forward 与 Add & Norm 帮助深层网络训练与收敛，本身不产生新的 Key 和 Value。
 
-各层输入逐层更新，因此每层得到的 Key 和 Value 也不同。资料指出，若某层不保存历史 KV，生成时就需要重新计算该层的历史状态，使对应计算从 $O(n)$ 上升到 $O(n^2)$。因此，若 Decoder 共有 $L$ 层，全部层的 KV Cache 都需计入：
+各层输入逐层更新，因此每层得到的 Key 和 Value 也不同。按固定头数和维度比较，利用已有 KV 时，新位置的密集注意力只需扫描可见位置，单步计算量为 $O(n)$。若每步都将整个前缀重新送入模型，计算所有位置之间的密集注意力，单步就包含 $O(n^2)$ 项。因此，若 Decoder 共有 $L$ 层，全部层的 KV Cache 都需计入：
 
 $$
 2\times n\times d\times h\times L\times \text{bytes per element}
@@ -82,6 +82,6 @@ $$
 7{,}372{,}800{,}000\times2=14{,}745{,}600{,}000\ \text{bytes}
 $$
 
-计算器将字节数除以 $1024^3$，并将结果标为 **13.7329 GB**。
+计算器将字节数除以 $1024^3$，页面标为“13.7329 GB”。按这个除数，正确单位是 **GiB**，即约 13.7329 GiB，换算为十进制单位则为 14.7456 GB。这是把长度设为 100,000 的容量估算。
 
 这个案例展示了 KV Cache 与上下文长度的线性关系：模型和数据精度不变时，Token 越多，单个请求保存的 KV 也越多。GQA 通过减少 $h_{kv}$，在不只保留一套 KV 的前提下缩小显存占用。

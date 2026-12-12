@@ -56,11 +56,11 @@ $$
 - $K^T$ 的形状为 $d\times n$；
 - $V$ 的形状为 $n\times d$。
 
-$QK^T$ 得到 $n\times n$ 的分数矩阵，表示输入 Token 之间的两两匹配分数。该矩阵再经缩放和 Softmax 与 $V$ 相乘。资料据此把 Prefill 的主要计算描述为随输入长度按平方增长。
+$QK^T$ 得到 $n\times n$ 的分数矩阵，表示输入 Token 之间的两两匹配分数。在因果自注意力中，分数缩放后先屏蔽各行对应的未来位置，再逐行做 Softmax，并用得到的权重汇总 $V$。资料据此把 Prefill 的主要计算描述为随输入长度按平方增长。
 
 ## Decode 为什么需要 KV Cache
 
-Decode 每生成一个新 Token，只产生该 Token 对应的一行 Query、Key 和 Value。新的 Query 需要与历史 Key 计算分数，再按权重读取历史 Value；随后，新 Token 的 Key 和 Value 被追加到已有矩阵末尾。
+Decode 每生成一个新 Token，只产生该 Token 对应的一行 Query、Key 和 Value。本轮输入的 K、V 和缓存中的历史 K、V 共同参与注意力计算。新的 Query 与包括当前位置在内的 Key 计算分数，再按权重汇总对应 Value。
 
 旧 Query 只在对应 Token 产生时使用一次，下一步会换成新的 Query，因此没有持续保存的必要。历史 Key 和 Value 一旦计算完成便保持不变，而且每个后续 Decode 步骤都需要重新读取，所以值得缓存。
 
@@ -78,9 +78,9 @@ KV Cache 就是把这些不变的 Key 和 Value 保存下来。Prefill 一次性
 
 ## 两类缓存优化不同阶段
 
-KV Cache 面向单次请求内的 Decode。它保存当前请求已经处理的输入与输出 Token 对应的 K／V，在生成过程中动态追加，并在该请求生命周期结束后释放。
+KV Cache 面向单次请求内的 Decode。它保存当前请求已经处理的输入与输出 Token 对应的 K／V，在生成过程中动态追加，请求结束时释放本次引用。启用前缀缓存时，部分物理块仍可保留供后续请求使用，见 [vLLM 的 Free 与 Eviction 流程](https://github.com/vllm-project/vllm/blob/v0.10.2/docs/design/prefix_caching.md#free)。
 
-Prompt Cache 面向跨请求的 Prefill。它以完全相同、可高频复用的前缀为匹配对象，保存对应 K／V，使系统提示词等静态长文本不必在每次请求中重复计算。资料把它描述为半持久状态：跨请求保留、命中时复用，并按 LRU 策略过期。
+Prompt Cache 面向跨请求的 Prefill。它以完全相同、可高频复用的前缀为匹配对象，保存对应 K／V，使系统提示词等静态长文本不必在每次请求中重复计算。资料把它描述为半持久状态：跨请求保留、命中时复用，在空间不足时可按 LRU 策略淘汰。
 
 资料在最终对照中把 KV Cache 的 Decode 单步计算写为从 $O(n^2)$ 降至 $O(n)$，把 Prompt Cache 命中部分的 Prefill 写为从 $O(n^2)$ 降至 $O(1)$。这里的 $O(1)$ 表示命中前缀的 Prefill 被直接跳过，并不表示缓存查询、数据读取或整个请求没有任何成本。
 

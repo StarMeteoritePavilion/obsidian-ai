@@ -15,7 +15,7 @@ updated: 2026-09-06
 
 传统 RAG 存在分块粒度矛盾：片段过大容易漏检局部细节，片段过小又会切断原本相连的语义关系。GraphRAG 通过构建知识图谱来补充仅依赖片段相似度的检索，在保留细节的同时显式组织实体、关系和层次结构。
 
-GraphRAG 官方实现的默认工作流可以清晰地分为“图谱构建”与“图谱查询”两条主线。
+本文围绕图谱构建与查询两条主线展开。涉及默认配置时，以原片发布前可取得的 Microsoft GraphRAG v2.3.0 标准索引流程为核对依据。
 
 ## 图谱构建流水线
 
@@ -35,36 +35,36 @@ GraphRAG 的图谱构建是一个高度依赖大语言模型（LLM）的流水�
 由于大模型在单次提取中可能会遗漏信息，GraphRAG 引入了 Data Gleaning（数据拾遗）机制。它会在初始提取后，将生成的图谱与原文再次交给模型，询问是否存在遗漏。如果发现遗漏，系统会继续提取并合并，直到达到配置的最大循环次数（`max_gleanings`）或模型认为无需补充为止。
 
 ### 4. 协变量（Covariate）抽取
-除了实体和关系，系统还会提取独立的主张（Claims），官方称其为 Covariate。
-在代码实现中（如 `extract_covariates` 和 `claim_extractor`），Covariate 不是简单的文字性总结，而是具有主语、宾语、类型、描述和状态等高度结构化的事实陈述。原作者认为该功能的实际业务价值有限。
+系统可在实体和关系之外抽取主张（Claims），并将这些主张保存为协变量记录。v2.3.0 的 `extract_claims.enabled` 默认为 `false`，只有启用后，标准索引流程才加入 `extract_covariates`。
+在代码实现中（如 `extract_covariates` 和 `claim_extractor`），Covariate 不是简单的文字性总结，而是具有主语、宾语、类型、描述和状态等高度结构化的事实陈述。原作者将其类比为原文片段的总结，并认为实际业务价值有限。
 
 ### 5. 实体消歧与合并
-系统会跨片段合并名称相同的实体，把分散在不同节点和边上的描述聚合在一起，再由大模型整理出一份连贯的总结性描述。
-**风险提示**：这一步极易出现同名实体合并错误。如果文章中出现两个同名但指代不同的实体（例如两个名叫“张三”的人），模型大概率将它们的特征物理混淆到一个节点上，给后续检索带来严重的方向性偏差。
+v2.3.0 的抽取流程按实体名称与类型（`title`、`type`）分组，关系按来源和目标（`source`、`target`）分组。系统聚合分散的描述，再由大模型整理出连贯的总结。
+**风险提示**：这一步极易出现同名实体合并错误。如果文章中出现两个同名同类型但指代不同的实体（例如两个名叫“张三”的人），按上述字段合并可能将它们的特征混入同一个节点，给后续检索带来严重的方向性偏差。
 
 ### 6. Leiden 社区检测与总结
 文章越长，图谱越庞大。GraphRAG 采用 Leiden 社区检测算法，将连接密集的节点聚合成子图（社区），并逐层向上抽象。
 底层是包含具体实体的细粒度社区，高层是更加宏观的抽象社区。系统会让模型对每一个层级的每一个社区生成一份社区摘要报告（Community Report），形成“叶子节点包含细节，根节点包含全局”的层级树。
 
 ### 7. 索引构建
-最终，系统将节点、边、Covariate、社区摘要报告以及原始文本块全部生成 Embedding，并存入向量数据库，以便查询时进行不同维度的检索。
+作者用节点、边的描述和原文片段解释向量索引。索引产物和默认向量化字段有不同的范围。v2.3.0 根据 `embed_text.names` 选择要嵌入的内容，默认生成实体描述、社区报告全文、原文块三类向量。关系描述可以另行配置，协变量通过关联记录参与检索。
 
 ## 图谱查询主线
 
-查询阶段，用户问题同样会被转化为向量或直接作为 Prompt 输入。GraphRAG 提供了两种截然不同的检索策略：
+查询阶段，用户问题同样会被转化为向量或直接作为 Prompt 输入。这里讨论 Local Search 和 Global Search 两种策略。v2.3.0 还提供 Basic Search 和 DRIFT Search。
 
 ### Local Search：从细节向外扩展
 - **适用问题**：细节丰富、需要准确定位具体实体和事实的问题（例如“文中提到的某某技术具体有什么优缺点？”）。
-- **输入与执行**：从最底层图谱中寻找与问题最接近的实体节点。找到后，系统利用映射关系沿边扩展，提取：
+- **输入与执行**：通过实体描述向量寻找与问题最接近的实体节点。找到后，系统利用映射关系沿边扩展，提取：
   1. 生成这些节点和边的原始文本片段；
-  2. 相关的 Covariate（主张）；
-  3. 节点所属的底层社区报告；
+  2. 已抽取的相关 Covariate（主张，如有）；
+  3. 与所选实体关联的社区报告；
   4. 邻接的其他节点和边。
 - **返回材料**：将上述结构化片段、摘要和原文块拼接后，与用户问题一起交给大模型，生成具备高颗粒度事实支撑的回答。
 
-### Global Search：从全局向下追溯
+### Global Search：汇总所选层级的社区报告
 - **适用问题**：抽象程度较高的全局性或总结性问题（例如“这篇文章的核心观点和未来趋势是什么？”）。
-- **输入与执行**：直接从较高层级的社区入手。系统通过 Map-Reduce 的方式，先让模型针对特定层级（如 Level 2）的所有社区摘要分别生成局部回答，然后再把这些局部回答汇总给模型，生成最终的全局答案。
+- **输入与执行**：老王用“从高层开始，逐层向下追溯”描述全局查询。微软原论文第 2 节的固定层级方案则选定一个社区层级（如 Level 2），把该层级的社区报告分批交给模型生成局部回答，再汇总成全局答案。
 - **返回材料**：高度依赖模型预先生成的社区层级报告，不深入具体的原始文本块或细碎的邻接实体信息。
 
 ## 实施成本与风险
@@ -79,5 +79,6 @@ GraphRAG 的图谱构建是一个高度依赖大语言模型（LLM）的流水�
 | 编号 | 准确标题 | 作者/机构 | 发布日期/版本 | URL | 定位 | 支持范围 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | AI知识图谱 GraphRAG 是怎么回事？ | 隔壁的程序员老王 | 2025-06-26 | [Bilibili](https://www.bilibili.com/video/BV1zoKuzoENM) | 全文 | GraphRAG 原理与流程（去重构重组） |
-| 2 | From Local to Global: A Graph RAG Approach to Query-Focused Summarization | Microsoft | 2024-04-24 | 不适用 | Method / Pipeline | 默认类型, Gleaning, Leiden 社区与 Covariate |
-| 3 | microsoft/graphrag | Microsoft | v0.2+ (2024) | 不适用 | 源码 | claim_extractor, extract_covariates, max_gleanings, DEFAULT_ENTITY_TYPES |
+| 2 | From Local to Global: A Graph RAG Approach to Query-Focused Summarization | Darren Edge 等 | 2024-04-24 | [arXiv v1](https://arxiv.org/html/2404.16130v1) | §2 | 社区检测、分层摘要与全局查询 |
+| 3 | microsoft/graphrag | Microsoft | v2.3.0 | [默认配置](https://github.com/microsoft/graphrag/blob/v2.3.0/graphrag/config/defaults.py#L144-L180)、[标准工作流](https://github.com/microsoft/graphrag/blob/v2.3.0/graphrag/index/workflows/factory.py#L60-L73) | ExtractClaimsDefaults、ExtractGraphDefaults | 主张开关、默认实体类型和补充提取次数 |
+| 4 | microsoft/graphrag | Microsoft | v2.3.0 | [分组字段](https://github.com/microsoft/graphrag/blob/v2.3.0/graphrag/index/operations/extract_graph/extract_graph.py#L98-L123)、[向量字段](https://github.com/microsoft/graphrag/blob/v2.3.0/graphrag/config/embeddings.py#L15-L29)、[查询工厂](https://github.com/microsoft/graphrag/blob/v2.3.0/graphrag/query/factory.py) | groupby、default_embeddings、查询引擎 | 实体合并、向量索引与查询范围 |

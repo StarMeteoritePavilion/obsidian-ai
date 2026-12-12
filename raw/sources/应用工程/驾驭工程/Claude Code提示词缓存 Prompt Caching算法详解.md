@@ -33,7 +33,7 @@ Claude Code 通过请求中的 `cache_control` 标记指定 Prompt Caching 的�
 
 资料区分了两种 `cache_control` 用法。
 
-**Automatic** 模式在请求顶层放置 `cache_control`，由服务器自动在最后一个 Block 设置一个 Breakpoint。它不要求客户端逐个选择边界位置。
+**Automatic** 模式在请求顶层放置 `cache_control`，由服务器自动在最后一个可缓存的 Block 设置一个 Breakpoint。它不要求客户端逐个选择边界位置。
 
 **Explicit** 模式由客户端把 `cache_control` 直接挂到选定的 Block 上，最多可以设置 4 个 Breakpoint。Claude Code 使用 Explicit 模式，本次请求中的三个位置均由客户端选择。
 
@@ -41,9 +41,9 @@ Claude Code 通过请求中的 `cache_control` 标记指定 Prompt Caching 的�
 
 ## 两个固定锚点划分稳定层级
 
-第一个 Breakpoint 覆盖 29 个工具定义、`system[0]` 和 Claude Code 身份提示 `system[1]`。资料把这段视为最稳定的前缀，并称同一 Claude Code 版本的用户可以复用它。
+第一个 Breakpoint 覆盖 29 个工具定义、`system[0]` 和 Claude Code 身份提示 `system[1]`。作者把这段视为最稳定的前缀，并以同版本用户为复用示例。实际命中还要满足缓存隔离范围、模型、前缀和有效期等条件。
 
-第二个 Breakpoint 在此基础上继续包含 `system[2]` 的行为准则。该 Block 含当前工作目录和系统信息，不同用户或项目可能不同；同一目录中的 Session 仍可以重复使用这段缓存。
+第二个 Breakpoint 在此基础上继续包含 `system[2]` 的行为准则。该 Block 含当前工作目录和系统信息，不同用户或项目可能不同；同一目录中前缀一致的 Session 有机会复用这段缓存。
 
 第三个 Breakpoint 覆盖工具、全部 System Prompt 和当前对话历史。它持续移动，使每轮新增的 Assistant 回复和用户输入可以接在上一轮已经写入的对话前缀之后。
 

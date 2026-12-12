@@ -30,7 +30,7 @@ Transformer 生成下一个 Token 时，会把此前 Token 作为上下文。先
 
 ## TTL 缓存案例
 
-案例包含两个 JavaScript 文件。`cache.js` 实现带 TTL 的内存缓存，提供 `set` 和 `get`；`app.js` 写入键 `user-1`，把 TTL 设为一秒，并在两秒后读取。预期结果为 `null`，实际却仍能读到值。
+案例包含两个 JavaScript 文件。`cache.js` 实现带 TTL 的内存缓存，提供 `set` 和 `get`；`app.js` 写入键 `user:1`，把 TTL 设为一秒，并在两秒后读取。预期结果为 `null`，实际却仍能读到值。
 
 模型在 Thinking Block 中把问题定位到 `get`：函数取出了缓存值，却没有检查过期时间，因此这个缓存实际上只像一个普通的 `Map`，过期行为从未发生。
 
@@ -42,13 +42,13 @@ Transformer 生成下一个 Token 时，会把此前 Token 作为上下文。先
 
 抓包请求中有两个字段控制 Thinking 行为。
 
-`thinking` 的值为 `adaptive`。它不是要求每次都开启思考，而是让模型根据当前问题的复杂度自行决定是否思考以及思考深度。
+`thinking.type` 的值为 `adaptive`。它不是要求每次都开启思考，而是让模型根据当前问题的复杂度自行决定是否思考以及思考深度。
 
-`effort` 的值为 `high`，用于指定大致的推理强度。资料列出五档：`low`、`medium`、`high`、`xhigh` 和 `max`。档位越高，允许的思考 Token 越多，回答可以更细，但延迟也更高；档位越低，思考步骤更少，返回更快。
+`output_config.effort` 的值为 `high`，用于指定大致的推理强度。资料列出五档：`low`、`medium`、`high`、`xhigh` 和 `max`。作者用这些档位说明推理投入与延迟的取舍。具体可选档位随模型而变，高档位可能带来更细致的分析和更长的等待。
 
 ## 响应中的 Thinking Block 与 Text Block
 
-资料把普通模式的响应概括为只包含 `type: text` 的答案 Block。Thinking 模式下，`content` 数组在 Text Block 前增加一个 `type: thinking` 的 Block，用于保存模型生成的推理草稿。
+资料把普通模式的响应概括为只包含 `type: text` 的答案 Block。这次响应的 `content` 数组在 Text Block 前包含一个 `type: thinking` 的 Block，展示了对 TTL 问题的分析。
 
 两种模式仍使用同一套自回归生成机制。区别在于，Thinking 模式会先生成 Thinking Block，后续 Text Block 再基于原始输入和已经生成的推理内容继续输出。因此，Thinking Block 为正式回答提供中间计算步骤。
 
@@ -58,6 +58,6 @@ Transformer 生成下一个 Token 时，会把此前 Token 作为上下文。先
 
 以方程 $2(x-3)=14$ 为例，普通指令微调样本可以直接给出 $x=10$。推理训练样本则先在 Reasoning 标签中写出步骤：展开括号，两边加 6 得到 $2x=20$，再同时除以 2 得到 $x=10$，最后才在 Answer 标签中给出答案。
 
-模型反复学习这类逐步拆解样本后，会形成先写推理再回答的输出方式。运行时还需要 API 协议提供相应输出位置；案例中的 `thinking: adaptive` 允许模型在 `content` 中生成 Thinking Block。
+模型反复学习这类逐步拆解样本后，会形成先写推理再回答的输出方式。运行时还需要 API 协议提供相应输出位置；案例中的 `thinking.type = "adaptive"` 允许模型在 `content` 中生成 Thinking Block。
 
 Thinking Mode 的收益是让模型在复杂任务中枚举可能性、排除错误方向，再形成答案；代价是增加输出延迟和 Token 消耗。

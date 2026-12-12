@@ -17,7 +17,7 @@ tags:
 
 # 教你最大化Claude Code缓存命中来节省token
 
-Claude Code 请求中的上下文按 `tools → system → CLAUDE.md／skills → messages` 排列。Anthropic 对完整前缀逐段计算 Hash，因此越靠左的内容越需要保持稳定：左侧变化会使其右侧前缀一起失去匹配，右侧变化的影响范围则相对较小。
+作者把请求前缀拆成 `tools → system → messages` 三层，并将 `messages` 开头注入的 `CLAUDE.md` 与 Skill 清单单独画出。前缀中某处内容改变后，包含这一变动及其后续内容的旧前缀就无法原样匹配。
 
 影响缓存命中的四类动作，按照资料给出的影响范围从大到小，分别是中途切换模型、中途安装 MCP、修改 `CLAUDE.md` 或安装 Skill，以及请求间隔超过默认缓存有效期。
 
@@ -31,23 +31,23 @@ Prompt Cache 保存的不是文字本身，而是 Transformer 各层 Attention �
 
 ## 中途安装 MCP
 
-新安装的 MCP 会改变 `tools` 数组。工具层位于请求前缀最左侧，Hash 变化后，后面的 `system` 和 `messages` 也会失去原来的前缀匹配。
+如果新安装的 MCP 工具以完整定义加入 `tools` 数组，前缀会在工具层发生变化，后面的 `system` 和 `messages` 也会失去原来的前缀匹配。
 
-Claude Code 在启动时读取一次 MCP 配置，因此安装新 MCP 不会立即改变当前 Session 已加载的工具。真正触发变化的是随后使用 `/resume` 或 `/reload-plugins`：Claude Code 重新组装 `tools` 数组，新工具集合与此前缓存不再一致。
+在作者演示的环境中，新安装的 MCP 没有立即改变当前会话。作者提示，使用 `/resume` 或 `/reload-plugins` 重建工具集合时应检查定义是否改变。
 
 资料据此建议，在任务开始前一次性安装并配置所需 MCP，避免工作进行到一半才添加工具并重载环境。
 
 ## 修改 `CLAUDE.md` 或安装 Skill
 
-`CLAUDE.md` 与 Skill 列表都属于 `messages` 层的注入上下文。资料展示的请求中，Skill 列表位于第二个 Block，`CLAUDE.md` 位于第三个 Block。
+作者给出的示意图按零起点下标标记了 `messages[0]` 中的内容。Hook 和 MCP 指南在前，Skill 列表位于 `block[2]`（第三块），`CLAUDE.md` 位于 `block[3]`（第四块），最后是用户输入。
 
-它们同样只在 Claude Code 启动时读取。当前 Session 中途修改 `CLAUDE.md` 或安装新 Skill，不会立刻进入当前上下文；使用 `/resume` 后，Claude Code 会重新组装 `messages`，变化位置之后的消息前缀需要重新建立缓存。
+按作者当时的说明，会话中途的改动要等恢复会话、重新组装消息后才体现。发生变化的位置及之后的旧前缀会失去匹配。
 
 开始复杂任务之前，应先确定需要的 Skill，并把任务所需的重要项目规则一次性写入 `CLAUDE.md`。资料不建议为了让中途变更生效而在同一任务中使用 `/resume`。
 
 ## 请求间隔超过五分钟
 
-资料称，官方默认 Prompt Cache TTL 为五分钟。超过五分钟没有新请求时，服务器会主动删除缓存条目。这与前缀 Hash 不匹配不同：即使下一次发送完全相同的请求，已经过期的上下文仍需重新计算并写入缓存。
+作者以五分钟有效期为例。如果一段缓存前缀连续五分钟没有命中，有效期就会届满。下次请求即使内容相同，也需要重新计算过期部分。
 
 长任务可能因为人工检查、规划下一步或 Claude Code 自身处理而超过五分钟。作者因此建议复杂任务启用一小时 TTL，在启动 Claude Code 前设置：
 

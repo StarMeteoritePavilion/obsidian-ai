@@ -100,7 +100,7 @@ uv run agent.py snake
 
 ## Plan-And-Execute：先规划，再动态调整
 
-ReAct 不是唯一的 Agent 构建模式。很多 Agent 会先建立待办列表，再按计划执行；这类“先规划、再执行”的实现并没有统一名称，不同产品的具体流程也不完全相同。本文介绍的是 LangChain 提出的 Plan-And-Execute 模式。
+ReAct 不是唯一的 Agent 构建模式。很多 Agent 会先建立待办列表，再按计划执行；这类“先规划、再执行”的实现并没有统一名称，不同产品的具体流程也不完全相同。本文介绍的是 LangChain 教程中的 Plan-And-Execute 实现。该教程说明其设计借鉴了 Plan-and-Solve 论文与 BabyAGI 项目，历史版本见文末官方 Notebook。
 
 Plan-And-Execute 不只生成一次静态计划，还会根据每一步的实际结果动态调整后续计划。它由四个部分组成：
 

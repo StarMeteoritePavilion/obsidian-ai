@@ -9,7 +9,7 @@ tags:
   - Transformer
   - Encoder
   - Decoder
-updated: 2026-09-06
+updated: 2026-12-12
 ---
 
 # Transformer 架构导论：Encoder、Decoder 与生成模型
@@ -18,7 +18,7 @@ Transformer最初以Encoder–Decoder架构处理机器翻译。它先编码源�
 
 ## 原始Encoder：编码全部源文本
 
-2017年的《Attention Is All You Need》第3节描述了编码器与解码器。以把“I'm 王”译为“我是王”为例，源Token先经过嵌入并加入位置信息，再送入多层Encoder。
+2017年的《Attention Is All You Need》第3节描述了编码器与解码器。以把“I am Wang”译为“我是王”为例，源Token先经过嵌入并加入位置信息，再送入多层Encoder。
 
 原始Encoder每层按顺序执行：多头双向自注意力 → 残差相加与LayerNorm → 逐位置FFN → 残差相加与LayerNorm。这里是论文原始的Post-LN布局；其他Transformer使用Pre-LN等变体，不能混成同一个实现。相同结构重复多层，并不意味着各层共享参数。
 
@@ -58,7 +58,7 @@ Decoder-only通常不包含原始Decoder中依赖独立Encoder的交叉注意力
 
 对温度 $T>0$，常见采样分布为 $p_i\propto\exp(z_i/T)$。升高温度通常使分布更平坦，降低温度更集中。$T=0$ 不能直接代入该公式；部分API将其约定为贪心选择，具体行为应查接口文档，也不能由此保证所有硬件和并行实现逐字确定。
 
-Top-K只保留分数最高的固定K个Token，再归一化采样；K=1时只剩一个选择。Top-P保留累计概率达到阈值的高概率集合，集合大小会随分布变化。原视频字幕把固定数量保留写成Top-P，本文按实际定义纠正为Top-K。
+Top-K只保留分数最高的固定K个Token，再归一化采样；K=1时只剩一个选择。Top-P保留累计概率达到阈值的高概率集合，集合大小会随分布变化。原讲解用 Top-K 为 1 和 2 的例子说明如何限定候选数量。
 
 这些方法改变解码选择，不会重新训练模型。输出越长通常需要更多串行步骤，但价格还受平台策略、模型与服务方式影响，不能仅由架构推导真实API报价。
 

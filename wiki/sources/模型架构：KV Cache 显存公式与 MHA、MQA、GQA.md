@@ -4,7 +4,7 @@ source: https://www.bilibili.com/video/BV1reKb6PEnw
 author: 张司机在路上
 published: 2026-07-21
 ingested: 2026-09-14
-updated: 2026-09-14
+updated: 2026-12-12
 tags:
   - AI
   - KV Cache
@@ -19,17 +19,15 @@ tags:
 
 # 模型架构：KV Cache 显存公式与 MHA、MQA、GQA
 
-原始资料：[[raw/sources/模型原理/模型架构/KV Cache真正在GPU上占用多少显存？多头注意力是什么？|KV Cache真正在GPU上占用多少显存？多头注意力是什么？]]
+来源　[[raw/sources/模型原理/模型架构/KV Cache真正在GPU上占用多少显存？多头注意力是什么？|KV Cache 的显存占用与多头注意力]]
 
-## 核心结论
-
-KV Cache 保存的是每层 Attention 中已有 Token 的 Key 和 Value，不是原始聊天文字。对单个请求，资料给出的显存公式为：
+KV Cache 保存每一层已经处理的 Token 对应的 Key 和 Value。若各层的 KV 头数、头维度和精度一致，单个请求保留全部历史时，缓存有效数据量为
 
 $$
 \text{KV Cache bytes}=2\times n\times d\times h_{kv}\times L\times \text{bytes per element}
 $$
 
-$n$ 是 Token 数，$d$ 是 Head Dimension，$h_{kv}$ 是 KV Head 数，$L$ 是 Decoder 层数，2 代表 Key 和 Value。上下文长度与 KV Cache 大小呈线性关系；MHA、MQA 和 GQA 的主要存储差异落在 $h_{kv}$。
+$n$ 是 Token 数，$d$ 是 Head Dimension，$h_{kv}$ 是 KV Head 数，$L$ 是 Decoder 层数，2 代表 Key 和 Value。上下文长度与 KV Cache 大小呈线性关系。MHA、MQA 和 GQA 的主要存储差异落在 $h_{kv}$。
 
 ## 三种 Attention 的存储取舍
 
@@ -37,15 +35,15 @@ $n$ 是 Token 数，$d$ 是 Head Dimension，$h_{kv}$ 是 KV Head 数，$L$ 是 
 - MQA 让所有 Query Head 共享一套 KV，因此 $h_{kv}=1$。
 - GQA 将 Query Head 分组，组内共享 KV，使 $h_{kv}$ 介于两者之间。
 
-资料将 MHA 概括为表达能力最强、MQA 概括为显存最省但质量下降，并将 GQA 视为两者的折中。该视频没有给出对应评测、模型配置或质量数字，因此这些表述不构成跨模型的固定排名。
+当其他条件相同时，MQA 所需的 KV 存储最少，GQA 可以通过分组数调整共享程度。质量还取决于模型结构与训练，无法仅凭头数排序。
 
 ## Qwen3-8B 计算案例
 
-LMCache 页面所示 `Qwen/Qwen3-8B` 配置为 36 层、32 个 Attention Head、8 个 KV Head、Head Dimension 128，数据精度为 BF16。当 $n=100{,}000$ 时，计算得到 7,372,800,000 个 KV 元素、14,745,600,000 字节，页面标记为 13.7329 GB。
+[Qwen3-8B 固定配置](https://huggingface.co/Qwen/Qwen3-8B/blob/b968826d9c46dd6066d109eabc6255188de91218/config.json) 包含 36 层、32 个注意力头和 8 个 KV 头，每头 128 维。以 BF16 每元素 2 字节计，LMCache 算例中 $n=100{,}000$ 时共有 7,372,800,000 个 KV 元素，占 14,745,600,000 字节，即 14.7456 GB 或约 13.7329 GiB。
 
-页面明示用 $1024^3$ 换算，因此 13.7329 按二进制单位实际对应 GiB；本摘要保留来源页面的 GB 标签并注明单位边界。该数字只属于这组模型、精度和上下文参数，不能作为其他模型的固定显存占用。
+该配置的 `max_position_embeddings` 为 40,960。100,000 是容量估算的输入，实际运行还需支持相应的上下文扩展，并为其他显存开销留出余量。
 
-## 关联
+## 相关主题
 
 - [[wiki/sources/模型推理优化：FlashAttention 算子融合、在线 Softmax 与 Tiling]]
 - [[wiki/sources/模型架构：多头注意力与 QKV]]

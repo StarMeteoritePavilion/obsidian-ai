@@ -36,7 +36,7 @@ updated: 2026-09-06
 
 ## 无状态请求与历史回传
 
-现代模型接口在基础调用层面大多是无持久状态的独立请求[^1]。这意味着每次模型调用时，必须将当前输入与此前积累的历史信息拼接起来，一并发送给模型。
+现代模型接口在基础调用层面大多是无持久状态的独立请求[^1]。在无状态接口中，应用要为当前调用提供完成任务所需的历史。可依任务选取原文、摘要或工具结果。使用具备会话管理能力的服务时，还可由服务端接续历史。
 
 在提示词工程中，开发者通常关注设定角色和任务。例如，主流模型接口将提示信息区分为不同的角色：
 - **System Prompt**：承载背景、系统规则等全局设定。
@@ -89,13 +89,17 @@ updated: 2026-09-06
 
 通过提示词解决意图表达，通过上下文工程维持核心状态，再通过 Harness 工程提供边界约束，这是构建可靠长程 Agent 的基础工程范式。
 
+## 模型升级后，工程措施还值多少？
+
+老王曾在工作中把提示词、上下文管理和执行约束结合起来，做出一套自认为表现很好的系统。2026 年 4 月，他试用了一家厂商尚未发布的模型。按他的观察，这个模型直接给出的结果就明显优于原有系统。他由此联想到“苦涩的教训”（Bitter Lesson），认为部分为补足当时模型能力而设计的技巧，可能会随底座升级而失去价值。[3]
+
 ---
 
 ## 来源与版本
 
 | 编号 | 准确标题 | 作者/机构 | 发布日期 | URL | 定位 | 支持范围 |
 |---|---|---|---|---|---|--- |
-| [1] | 第一期：从 Prompt 到 Context | 晴天AI实战 | 2026-07-07 | [Bilibili](https://www.bilibili.com/video/BV1pmMb6GEAM) | 全文 | 上下文六类信息、四项硬伤 |
+| [1] | 提示词工程\|从 prompt 到 context | 晴天AI实战 | 2026-07-07 | [Bilibili](https://www.bilibili.com/video/BV1pmMb6GEAM) | 全文 | 上下文六类信息、四项硬伤 |
 | [2] | AI 提示词工程 上下文工程 15分钟弄懂！ | 隔壁的程序员老王 | 2025-08-21 | [Bilibili](https://www.bilibili.com/video/BV1iweMzXEm2) | 全文 | Prompt 角色、长任务上下文控制策略 |
 | [3] | 提示词工程 上下文工程 Harness工程 是什么？ | 隔壁的程序员老王 | 2026-04-16 | [Bilibili](https://www.bilibili.com/video/BV1B6DiBbEf8) | 全文 | 职责对比、工作流与权限监控 |
 | [4] | Effective context engineering for AI agents | Anthropic | 2025-09-29 | [Anthropic Blog](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) | 全文 | Context Engineering 定义、上下文策展与外移机制 |

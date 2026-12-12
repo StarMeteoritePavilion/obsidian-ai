@@ -14,7 +14,7 @@ updated: 2026-09-07
 
 > AI Agent 框架选型独立专题
 
-2024 年，GitHub 上超过 1000 Stars 的 Agent 相关仓库从 14 个增至 89 个，增幅为 535%。本篇把这段时期称为 Agent 框架的“寒武纪大爆发”，并认为到 2026 年 3 月，竞争已经进入生态位逐渐清晰的阶段。
+2024 年，GitHub 上超过 1000 Stars 的 Agent 相关仓库从 14 个增至 89 个。作者将增幅概括为 535%，按这两个数量复算则为 $(89-14)/14 \approx 535.7\%$。本篇把这段时期称为 Agent 框架的“寒武纪大爆发”，并认为到 2026 年 3 月，竞争已经进入生态位逐渐清晰的阶段。
 
 选型的关键不是寻找统一意义上的“最好框架”，而是理解各框架的架构范式、控制边界和部署约束，再选择最适合当前团队与场景的方案。本文所有生态、版本、Star 数、融资和趋势判断均对应 2026 年 3 月这一时间截面。
 
@@ -30,7 +30,7 @@ MCP 出现之前，不同框架使用各自的工具接口，工具从 LangChain
 
 A2A 全称 Agent-to-Agent Protocol，由 Google 于 2025 年提出。MCP 解决 Agent 怎样使用工具，A2A 解决不同 Agent 怎样通信。
 
-本篇把 Microsoft Agent Framework、Google ADK 和 AgentScope 列为原生支持者，把 CrewAI 与 LangGraph 列为通过社区插件提供部分支持的框架。A2A 的价值主要体现在跨框架、跨组织的 Agent 互操作，因此采纳周期可能长于 MCP，但方向是从框架孤岛走向互操作网络。
+作者把 Microsoft Agent Framework、Google ADK 和 AgentScope 列为原生支持者，并将 CrewAI 与 LangGraph 归入通过社区插件提供部分支持的一类。CrewAI 的这一归类与同期官方文档有出入，见文末版本核对。A2A 的价值主要体现在跨框架、跨组织的 Agent 互操作，因此采纳周期可能长于 MCP，但方向是从框架孤岛走向互操作网络。
 
 ### 从 Prompt Engineering 转向 Context Engineering
 
@@ -58,7 +58,7 @@ LangGraph 的取向是“少抽象，多控制”。它用 Node、Edge 和 State
 
 CrewAI 用 Role、Goal 和 Backstory 定义 Agent，强调像组建真实团队一样组织协作。其两种编排方式分别是强调自主协作的 Crews，以及提供事件驱动精确控制路径的 Flows。
 
-本篇记录 CrewAI 当时拥有 4.59 万余 GitHub Stars，超过 10 万名开发者完成官方课程认证，并将其上手难度评为 5 分。易用性的代价是核心框架仍处于 `0.x` 版本、API 变化较频繁，复杂条件分支和状态管理的表达能力弱于 LangGraph。
+本篇记录 CrewAI 当时拥有 4.59 万余 GitHub Stars，超过 10 万名开发者完成官方课程认证，并将其上手难度评为 5 分。作者认为其 API 变化较频繁，复杂条件分支和状态管理的表达能力弱于 LangGraph。讲解把核心框架标作 `0.x`，官方 Python 包在此之前已发布 1.x 版本。
 
 CrewAI 适合内容创作管线、市场调研和快速原型，不适合需要极致状态控制的金融交易系统或要求精确错误恢复的长时间运行工作流。
 
@@ -74,7 +74,7 @@ AgentScope 来自阿里巴巴通义实验室，强调透明可控：Prompt、API
 
 OpenAI Agents SDK 以 Agents、Handoffs 和 Guardrails 三个核心概念保持较低门槛。Handoff 允许 Agent 完成任务后把控制权移交给更合适的 Agent。资料称其可以用五行代码启动，并与 Responses API、微调和蒸馏工具链原生集成，还支持含中断检测与实时流式语音的 Realtime Voice Agents。
 
-本篇同时指出它缺少持久化执行和检查点机制，编排模式有限，不支持并行与循环。这一判断对应资料发布时的版本状态。
+作者认为其持久化执行、检查点和编排能力有限，并称它不支持并行与循环。同期官方示例已经展示了在应用代码中并行调度多个 Agent、用循环组织反复评价的做法。选型时需要具体区分应用层控制流与框架提供的工作流组件。
 
 PydanticAI 强调类型安全，希望把 FastAPI 的开发体验带给 Agent。输入与输出通过 Pydantic Model 验证，结构化输出解析失败时自动重试；资料称它支持 25 个以上模型提供商，切换模型时无须重写业务逻辑，并内置 TestModel 与 Mock 工具以支持确定性测试。
 
@@ -98,9 +98,9 @@ Microsoft Agent Framework 是 AutoGen 与 Semantic Kernel 的统一继承者。�
 
 ### Google ADK
 
-Google ADK，即 Agent Development Kit，走多语言路线，覆盖 Python、TypeScript 与 Java，Go 在当时仍处于开发阶段。它用 LlmAgent 处理智能推理，用 SequentialAgent、ParallelAgent 和 LoopAgent 进行确定性编排，并允许通过 BaseAgent 自定义扩展。
+Google ADK，即 Agent Development Kit，走多语言路线，作者列举了 Python、TypeScript 与 Java，并称 Go 版仍在开发。同期 Go 版已有公开的 0.x 发行版。它用 LlmAgent 处理智能推理，用 SequentialAgent、ParallelAgent 和 LoopAgent 进行确定性编排，并允许通过 BaseAgent 自定义扩展。
 
-Google ADK 与 Vertex AI、Cloud Run 原生集成，因此被本篇视为 Google Cloud 企业的自然选择。资料同时指出，当时框架仍处于 `0.x` 版本，社区规模小于 LangChain，离开 Google 生态后灵活性会下降。
+Google ADK 与 Vertex AI、Cloud Run 原生集成，因此被本篇视为 Google Cloud 企业的自然选择。作者认为其社区规模小于 LangChain，离开 Google 生态后灵活性会下降。讲解对版本采用了笼统的 `0.x` 表述，各语言 SDK 的版本进度实际有别。
 
 ## 四步选型决策树
 
@@ -140,7 +140,7 @@ Google ADK 与 Vertex AI、Cloud Run 原生集成，因此被本篇视为 Google
 
 ## “免费”与“生产可用”之间的隐性成本
 
-十个框架的核心代码均开源免费，但生产部署成本并不相同。资料认为：
+作者用“开源免费”概括各框架的核心代码。实际使用还要核对各项目的许可条款及部署费用。作者对成本的判断如下。
 
 - LangGraph 的生产部署通常需要付费的 LangGraph Platform。
 - LlamaIndex 的高质量文档解析依赖付费的 LlamaParse。
@@ -181,6 +181,15 @@ OpenAI Agents SDK 的 Realtime Voice、Google ADK 的双向流式音视频与 Ag
 框架竞争正从工具数量转向架构范式、编排能力、生产成本和生态适配。LangGraph 强在控制，CrewAI 强在易用，LlamaIndex 强在数据，PydanticAI 强在类型安全，Dify 强在低门槛；企业框架和国内框架则分别受云战略、私有化与合规要求影响。
 
 因此，选框架不是选择抽象意义上最好的产品，而是选择最适合团队技术栈、核心场景、部署平台、模型偏好和成本边界的方案。
+
+## 发布时的版本核对
+
+以下依据 2026 年 3 月 19 日前已发布的版本核对，保留上文的选型观点。
+
+- [CrewAI 1.11.0](https://pypi.org/project/crewai/1.11.0/) 于 3 月 18 日发布。其[官方 A2A 指南](https://github.com/crewAIInc/crewAI/blob/1.11.0/docs/en/learn/a2a-agent-delegation.mdx)记录了远程委派和服务端角色，使用时需要安装可选依赖。
+- Google ADK 的 [Python 版 1.27.2](https://pypi.org/project/google-adk/1.27.2/) 于 3 月 17 日发布，[Go 版 v0.6.0](https://github.com/google/adk-go/releases/tag/v0.6.0) 于 3 月 6 日发布。
+- OpenAI Agents SDK Python [v0.12.4](https://pypi.org/project/openai-agents/0.12.4/) 的官方示例分别用 [asyncio.gather 并行运行](https://github.com/openai/openai-agents-python/blob/v0.12.4/examples/agent_patterns/parallelization.py)和 [while 循环评价及修改](https://github.com/openai/openai-agents-python/blob/v0.12.4/examples/agent_patterns/llm_as_a_judge.py)。
+- [Dify 1.10.1 许可证](https://github.com/langgenius/dify/blob/1.10.1/LICENSE)在 Apache 2.0 基础上对多租户服务、前端标识及版权信息设有附加条件。部署时应按实际版本和使用方式核对授权。
 
 ## 来源与版本
 

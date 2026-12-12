@@ -36,7 +36,7 @@ ToolSearch 的作用是按需取得 Deferred Tool 的完整定义。它接收查
 
 资料展示的 Claude Code 官方文档说明，Tool Search 默认开启，但在两类环境中默认关闭：一类是文档所列的 Vertex AI 兼容范围，另一类是 `ANTHROPIC_BASE_URL` 指向非 Anthropic 主机的代理。原因是多数代理不会转发 `tool_reference` Block。
 
-可以用环境变量强制启用：
+在作者演示的版本中，可以通过以下环境变量请求启用 Tool Search。
 
 ```bash
 ENABLE_TOOL_SEARCH=true
@@ -101,7 +101,7 @@ Claude Code CLI 发起下一次请求。`tools` 数组从 10 个增加到 11 个
 1. 带 `defer_loading: true` 的新增工具不计入原有缓存前缀的 Hash，因此不会改变既有 `tools` 前缀。
 2. `tool_reference` 被追加到对话历史末尾；服务端将其展开为完整工具定义，模型仍然能够读取该工具。
 
-新增信息只出现在原请求末尾，缓存前缀保持不变。系统因此同时保留 Prompt Cache 命中和完整工具能力。该机制依赖 Anthropic 对 `defer_loading` 与 `tool_reference` 的协议处理，不能用普通客户端字段拼接直接替代。
+新增信息只出现在原请求末尾，缓存前缀保持不变。因此，原有前缀在其他条件满足时仍有机会命中缓存。该机制依赖 Anthropic 对 `defer_loading` 与 `tool_reference` 的协议处理，不能用普通客户端字段拼接直接替代。
 
 ## Anthropic 给出的 Token 对照
 
@@ -120,7 +120,7 @@ Anthropic 于 2025-11-24 发布的 *Introducing advanced tool use on the Claude 
 - 传统方式为 50 多个 MCP Tool 预先加载约 72K Token，加上对话历史和 System Prompt 后，在实际工作开始前总上下文约 77K Token。
 - Tool Search 只预载自身定义，约 500 Token；按需发现 3～5 个相关工具再使用约 3K Token，总上下文约 8.7K Token，保留 95% 的上下文窗口。
 
-文章将这种变化概括为 Token 用量降低 85%，同时保持全部工具可访问。对应 MCP 评估中，Opus 4 的工具选择准确率从 49% 提升到 74%，Opus 4.5 从 79.5% 提升到 88.1%。这些数字属于文章所述 MCP 评估与工具库配置，不代表其他模型、工具描述或任务分布上的固定收益。
+[Anthropic 原文](https://www.anthropic.com/engineering/advanced-tool-use)将节省幅度概括为 85%。直接用上面两项总上下文近似值计算，降幅约为 88.7%（1 − 8.7 ÷ 77）。原文没有给出把这两项数值折算为 85% 的计算过程。对应 MCP 评估中，Opus 4 的工具选择准确率从 49% 提升到 74%，Opus 4.5 从 79.5% 提升到 88.1%。这些数字属于文章所述 MCP 评估与工具库配置，不代表其他模型、工具描述或任务分布上的固定收益。
 
 ## 工具更少，能力不必更少
 

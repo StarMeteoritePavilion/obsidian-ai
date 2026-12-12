@@ -57,7 +57,7 @@ Automatic Prefix Caching 先把提示词切成固定大小的 Block。为便于�
 
 `H_n = hash(H_{n-1}, tokens_n)`
 
-Block 0 前面没有其他 Block，因此从空哈希开始。这样的链式关系带来一个性质：如果某个 Block 的哈希一致，那么从请求开头到该 Block 的前缀也一致。系统可以用哈希快速判断能够复用到哪个位置。
+Block 0 前面没有其他 Block，因此从空哈希开始。在本例仅按文本匹配且忽略哈希碰撞的假设下，哈希一致表示从请求开头到该块的前缀一致。[vLLM v0.10.2 的前缀缓存说明](https://github.com/vllm-project/vllm/blob/v0.10.2/docs/design/prefix_caching.md)还将 LoRA 标识、多模态输入哈希等列为可能影响复用的附加条件。系统可以用哈希快速判断能够复用到哪个位置。
 
 ## 缓存保存的是 KV Cache
 

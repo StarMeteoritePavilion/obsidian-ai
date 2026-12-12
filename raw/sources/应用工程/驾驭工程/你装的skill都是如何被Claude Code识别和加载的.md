@@ -68,7 +68,7 @@ Skill 与 ToolSearch 都先提供能力目录，再让模型点名索取完整�
 
 两者加载内容的位置也不同。`SKILL.md` 正文追加在消息末尾，不改变此前的请求前缀，Prompt Cache 可以继续命中。ToolSearch 取得的工具定义需要进入靠前的 `tools` 数组；服务端依靠 `defer_loading` 标记在计算缓存前缀时跳过新增定义，并通过消息中的 `tool_reference` 让模型使用它。
 
-更重要的区别在于最终执行内容。ToolSearch 暴露的是 Claude Code 官方工具定义及其实现；Skill 则把第三方编写的提示词、参考材料和脚本交给模型，并可能使用用户的 Shell、文件和密钥。因此，Skill 的扩展性更强，信任边界也更宽。
+更重要的区别在于最终执行内容。ToolSearch 提供的是工具说明和参数 Schema。作者的工具清单里既有 Claude Code 内置工具，也有来自 Context7 的 MCP 工具。Skill 则向模型提供操作说明，还可能引用本地文件或脚本。两种机制都需要根据实际提供方和可执行的操作判断信任范围。
 
 ## 第三方 Skill 必须先审计
 

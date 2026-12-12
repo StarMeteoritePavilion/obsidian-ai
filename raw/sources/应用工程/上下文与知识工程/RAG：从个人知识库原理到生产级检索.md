@@ -27,7 +27,7 @@ RAG适合答案存在于外部资料、资料经常更新、并且回答需要�
 
 ## Embedding与向量检索
 
-Embedding模型把文本映射为固定维度向量。同一个模型生成的查询向量和文档向量可以用相似度度量比较，距离较近只表示模型判断两段文本在该表示空间中更相似，并不等于事实一致。
+给定模型和输出维度设置后，Embedding 模型把长短不同的文本映射为固定维度向量。老王举例，同一句“老王爱吃瓜”用 `text-embedding-3-small` 和 `text-embedding-3-large` 分别得到 1,536 维与 3,072 维的向量。同一个模型生成的查询向量和文档向量可以用相似度度量比较，距离较近只表示模型判断两段文本在该表示空间中更相似，并不等于事实一致。
 
 个人知识库的基础链路是：
 
@@ -44,8 +44,10 @@ Embedding模型把文本映射为固定维度向量。同一个模型生成的�
 
 Lewis等人的论文《Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks》把预训练模型的参数化记忆与稠密向量索引中的非参数化记忆结合起来，并把检索文档当作潜在变量。论文给出两种形式：
 
-- RAG-Sequence：一个输出序列共享同一组检索文档。
-- RAG-Token：生成每个Token时可以使用不同文档。
+- RAG-Sequence 把整条输出序列对应的文档视作一个潜变量。先分别计算给定每篇候选文档时的完整序列概率，再按检索概率加权求和。
+- RAG-Token 在每个生成位置，分别对各候选文档下的下一 Token 概率加权求和。不同位置可以依赖不同文档。两种方法都可使用同一次召回的 Top-K 候选集。
+
+课程转述原论文的配置，使用 DPR 双编码器和 BART-large，在约 2,100 万个维基百科片段中检索。论文附录 G 的 626M 参数统计包含两个各 110M 的编码器及 406M 的生成器，并特别说明该研究没有更新文档编码器。
 
 这是一套特定训练与生成框架。工程中常见的“检索服务加通用大模型”沿用了先检索再生成的思想，但不等于复现了论文的端到端训练。
 
@@ -55,7 +57,7 @@ Lewis等人的论文《Retrieval-Augmented Generation for Knowledge-Intensive NL
 
 例如，“我是程序员老王，我爱吃瓜”若被切成两个孤立片段，第二段中的“我”可能无法与“老王”关联，查询“老王喜欢吃什么”便可能漏召回。重叠片段可以降低边界损伤，却会增加索引量并产生重复证据。
 
-分块参数应通过真实问题集评估。块大小、重叠比例和召回数量不是跨任务固定标准。
+课程建议把 200～500 Token 作为精确问答的分块起点，综合理解可试 500～1,000 Token，重叠长度可试块大小的 10%～20%。这些范围应通过真实问题集评估，实际切分还要保留来源、标题层级、位置和时间信息。
 
 ## 从单路检索到混合检索
 
@@ -109,4 +111,4 @@ RAG的局部检索视角无法天然回答所有全局问题；Embedding也会�
 | --- | --- | --- | --- |
 | [这就是RAG 一看就懂的个人知识库架构](https://www.bilibili.com/video/BV19RJhzyEWN) | 隔壁的程序员老王 | 2025-05-22 | Embedding、个人知识库链路、分块与全局查询限制 |
 | [第四期：RAG 检索增强生成](https://www.bilibili.com/video/BV17eNu6zEbx) | 晴天AI实战 | 2026-07-12 | 原始RAG、混合检索、RRF、查询增强、多跳与路由 |
-| [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks](https://arxiv.org/abs/2005.11401v4) | Patrick Lewis等 | arXiv v4，2021-04-12 | 论文题名、作者、参数化与非参数化记忆、RAG-Sequence和RAG-Token |
+| [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks](https://arxiv.org/abs/2005.11401v4) | Patrick Lewis等 | arXiv v4，2021-04-12 | [第 2.1 节](https://arxiv.org/html/2005.11401v4) 的 RAG-Sequence 与 RAG-Token 边缘化公式 |

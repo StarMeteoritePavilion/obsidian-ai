@@ -9,7 +9,7 @@ tags:
   - MoE
   - 混合专家
   - DeepSeek
-updated: 2026-09-07
+updated: 2026-12-12
 ---
 
 # 混合专家模型为何能降低活跃计算量
@@ -26,7 +26,7 @@ $$
 y=Wx+b
 $$
 
-其中，$W$ 中的系数和 $b$ 中的常数都是模型参数。只有乘法与加法的线性层只能表达线性关系；现实数据通常不是简单直线关系，因此神经网络会连接多个线性层，并在中间加入 ReLU、Sigmoid 等非线性激活函数。
+其中，$W$ 中的系数和 $b$ 中的常数都是模型参数。带偏置的线性层串联起来仍是仿射映射；现实数据通常不是简单直线关系，因此神经网络会连接多个线性层，并在中间加入 ReLU、Sigmoid 等非线性激活函数。
 
 资料将这种线性层与激活层的组合称为前馈神经网络（Feed-Forward Network，FFN）。只要层的宽度和深度足够，理论上可以表示非常丰富的函数。数字图片识别等不依赖上下文的任务，就可以由这样的网络完成。
 
@@ -46,7 +46,7 @@ Attention 解决了这个问题。它先把当前位置与已有上下文融合�
 
 2017 年的《Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer》提出稀疏门控混合专家层。它把一个大型 FFN 拆成多个较小的 FFN，每个小网络称为一个 Expert。
 
-资料以 DeepSeek-V3 为例：一个 MoE 层包含 256 个路由专家，每个 Token 只选择其中 8 个参与计算。把某个专家称为“数学专家”或“情感专家”只是教学类比；专家擅长处理什么并非由人类手工指定，而是在训练中形成，其内部含义通常无法直接解释。
+以 DeepSeek-V3 为例，前 3 层使用稠密 FFN，后续每个 MoE 层包含 256 个路由专家，每个 Token 选择其中 8 个参与计算，另有 1 个共享专家。把某个专家称为“数学专家”或“情感专家”只是教学类比；专家擅长处理什么并非由人类手工指定，而是在训练中形成，其内部含义通常无法直接解释。
 
 ## Router 为每个 Token 选择专家
 
@@ -60,12 +60,12 @@ Attention 生成上下文表示后，Router（路由器）为所有专家计算�
 
 在总参数规模相同时，Dense 模型每次使用全部 FFN 参数，MoE 则只激活与当前 Token 对应的少量专家，因此实际参与计算的参数更少。代价是未选专家不会参与当前输出；资料据此指出，相同总参数规模下，MoE 的表现通常可能不及 Dense，但稀疏激活可以换取更高计算效率。
 
-DeepSeekMoE 论文中的对比表提供了一个具体设置：
+DeepSeekMoE 论文表 6 比较了各用 245B Token 训练的模型。
 
 - DeepSeek 67B Dense 模型共有 67.4B 参数，每次激活 67.4B；每 4K Token 的 FLOPs 为 2057.5T，Pile Loss 为 1.905。
 - DeepSeekMoE 145B 模型共有 144.6B 参数，每次激活 22.2B；每 4K Token 的 FLOPs 为 585.6T，Pile Loss 为 1.876。
 
-资料把这组结果概括为：MoE 使用两倍多的总参数容量，以约三分之一的活跃参数计算量，得到与 Dense 接近的效果，并将其描述为“用约两倍空间换取约三倍性能”。表中记录的是参数、FLOPs 与训练 Loss，不等同于所有硬件和部署环境中的固定三倍端到端速度。
+资料把这组结果概括为：MoE 使用两倍多的总参数容量，以约三分之一的活跃参数计算量，得到与 Dense 接近的效果，并将其描述为“用约两倍空间换取约三倍性能”。表中记录的是参数、FLOPs 与 Pile Loss，不等同于所有硬件和部署环境中的固定三倍端到端速度。
 
 ## 共享专家保存通用知识
 
@@ -95,4 +95,5 @@ MoE 的速度优势来自稀疏激活：模型可以保存大量专家参数，�
 | --- | --- | --- | --- | --- | --- |
 | 原始资料 | MoE为什么这么快 —— 从小学数学到MoE 大模型进化史 | 隔壁的程序员老王 | 2026-02-19 | [原始链接](https://www.bilibili.com/video/BV1CgZABxEcy) | 本文原始转述来源；不替代文中外部研究原件 |
 | 外部依据 | Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer | 论文作者 | arXiv版本以链接为准 | [arXiv:1701.06538](https://arxiv.org/abs/1701.06538) | 稀疏门控MoE来源 |
-| 外部依据 | DeepSeekMoE: Towards Ultimate Expert Specialization in Mixture-of-Experts Language Models | 论文作者 | arXiv版本以链接为准 | [arXiv:2401.06066](https://arxiv.org/abs/2401.06066) | DeepSeekMoE结构与实验表；正文数值仍需逐表核对 |
+| 外部依据 | DeepSeekMoE: Towards Ultimate Expert Specialization in Mixture-of-Experts Language Models | 论文作者 | arXiv版本以链接为准 | [arXiv:2401.06066](https://arxiv.org/abs/2401.06066) | 2024 年 1 月 11 日 v1 第 7.2 节表 6 的 245B Token 对照 |
+| 复核 | DeepSeek-V3 配置 | DeepSeek-AI | e815299 | [config.json](https://huggingface.co/deepseek-ai/DeepSeek-V3/blob/e815299b0bcbac849fa540c768ef21845365c9eb/config.json) | 稠密层数、路由专家与共享专家 |

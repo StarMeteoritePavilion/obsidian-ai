@@ -15,7 +15,7 @@ tags:
   - Embedding
   - Latent-Space
   - RAG
-updated: 2026-09-07
+updated: 2026-12-12
 ---
 
 # Token、Embedding 与 Latent Space：文本表示与生成
@@ -30,13 +30,13 @@ RAG也使用Embedding，但它通常把一段文本编码为便于检索的向�
 
 Tokenizer按照固定词表把字符串切成Token，再映射为整数ID。Token不必对应完整字或单词；同一个词可以由多个词片段组成，同一字符串在不同Tokenizer中也可能得到不同切分。
 
-Token ID只是离散索引。编号本身没有“距离越近、含义越近”的保证，因此模型先通过Embedding矩阵把每个ID映射为连续向量。工程实现通常直接查表；数学上，这与将One-Hot向量乘Embedding矩阵等价，但无需显式构造巨大的One-Hot向量。
+Token ID只是离散索引。编号本身没有“距离越近、含义越近”的保证，因此模型先通过Embedding矩阵把每个ID映射为连续向量。工程实现通常直接查表。数学上，这与将 One-Hot 向量乘 Embedding 矩阵等价。老王以 GPT-2 XL 为例，词表有 50,257 项，查表后每个词元得到 1,600 维向量，无需显式构造 50,257 维的 One-Hot 输入。
 
 ## Token Embedding、隐藏状态与logits
 
-Token Embedding是每个输入位置进入模型时的初始向量。位置编码或旋转位置机制加入顺序信息后，Transformer层反复通过Attention和MLP更新每个位置的表示。层间主干通常称为Residual Stream；某层某位置的输出称为Hidden State。
+Token Embedding是每个输入位置进入模型时的初始向量。在使用加法式位置编码的模型中，位置向量可与输入嵌入相加。采用 RoPE 时，位置信息则通过注意力层里的 Query 和 Key 旋转引入。Transformer 层反复通过 Attention 和 MLP 更新各位置的表示。层间主干通常称为Residual Stream；某层某位置的输出称为Hidden State。
 
-最后一个相关位置的Hidden State经过输出投影，得到词表中每个Token的logits。Softmax可把logits转换为概率分布，温度、Top-k、Top-p和约束解码再决定如何选出下一个Token。logits、概率与最终采样结果是三个不同对象。
+最后一个相关位置的Hidden State经过输出投影，得到词表中每个Token的logits。采用温度采样时，先按温度缩放 logits，再经 Softmax 得到概率分布。Top-k、Top-p 和约束解码等策略可以进一步限定候选项。logits、概率与最终采样结果是三个不同对象。
 
 “Latent Space”在技术讨论中常泛指模型内部连续表示，但它不是一个单独房间。至少要说明以下位置：
 
@@ -61,6 +61,8 @@ KV Cache是注意力实现中的历史投影缓存，不能与一般Hidden State
 | 用途 | 模型内部生成计算 | 相似度检索、聚类或召回 |
 
 RAG Embedding模型不统一等于BERT或Encoder-only架构，也不统一禁用因果Mask；具体结构应以所用模型文档为准。向量归一化、Pooling方式和相似度函数也会改变检索结果。
+
+老王用“老王爱吃苹果”对比两种训练目标。生成模型可以根据“老王爱吃”预测“苹果”。训练检索表示时，若目标是找出同样描述饮食偏好的句子，可以把“小王爱吃香蕉”作为正样本，把“老李找到了女朋友”作为负样本，拉近前一对的向量、拉开后一对的向量。正负关系取决于检索目标。
 
 ## Tokenizer为何会影响任务表现
 

@@ -78,7 +78,7 @@ AI 可以协助比较蛋白质数据、检索几十年的文献，再为候选�
 
 ### 安全性与疗效是不同的关卡
 
-作者引用一项 2024 年统计，比较 AI 发现的药物与传统药物的临床表现：
+作者引用一项 2024 年统计，比较 AI 发现的药物与传统药物的临床表现。这项研究分析的是以 AI 为核心的生物科技公司的临床管线，对照采用历史行业平均值。研究摘要明确说明二期样本有限。[^临床统计]
 
 - **一期临床试验：** 作者以安全性测试概括这一阶段。AI 发现的药物通过率为 80%～90%，传统药物约为 50%。
 - **二期临床试验：** 作者以小规模疗效测试概括这一阶段。AI 发现的药物通过率降至约 40%，与传统药物基本相当。
@@ -94,7 +94,7 @@ AI 可以协助比较蛋白质数据、检索几十年的文献，再为候选�
 
 ## 癌症疫苗：让免疫系统识别患者自己的癌细胞
 
-莫德纳股价上涨的消息，涉及的是一种癌症疫苗。作者称，该疫苗在 2026 年 8 月取得了三期试验成功的结果。
+莫德纳股价上涨的消息，涉及的是一种癌症疫苗。作者称，该疫苗在 2026 年 8 月取得了三期试验成功的结果。[^试验登记]
 
 普通疫苗让免疫细胞提前认识病毒，以便病毒真正出现时迅速响应。癌症疫苗采用相似思路，只是要识别的对象变成了患者自己体内的癌细胞。
 
@@ -133,9 +133,12 @@ AI 可以协助比较蛋白质数据、检索几十年的文献，再为候选�
 
 作者列出的参考材料：
 
-- *How successful are AI-discovered drugs in clinical trials?*：[PubMed 38692505](https://pubmed.ncbi.nlm.nih.gov/38692505/)。
+- *How successful are AI-discovered drugs in clinical trials? A first analysis and emerging lessons*：[PubMed 38692505](https://pubmed.ncbi.nlm.nih.gov/38692505/)。
 - *Why 90% of clinical drug development fails and how to improve it?*：[PMC9293739](https://pmc.ncbi.nlm.nih.gov/articles/PMC9293739/)。
 - *Innovation in the pharmaceutical industry: New estimates of R&D costs*：[DOI](https://doi.org/10.1016/j.jhealeco.2016.01.012)。
 - *A small-molecule TNIK inhibitor targets fibrosis in preclinical and clinical models*：[DOI](https://doi.org/10.1038/s41587-024-02143-0)。
 - *Highly accurate protein structure prediction with AlphaFold*：[DOI](https://doi.org/10.1038/s41586-021-03819-2)。
 - *INTerpath-001 三期结果*，Moderna、默沙东新闻稿，2026-08-19：[作者所列链接](https://www.businesswire.com/news/home/20260819675697/en/)。
+
+[^临床统计]: [PMID 38692505 的论文摘要](https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID:38692505%20AND%20SRC:MED&format=json&resultType=core)报告一期通过率 80%～90%、二期约 40%，将二期与历史行业均值比较，并明确提示样本量有限。传统药物一期约 50% 沿用老王的概述。
+[^试验登记]: [ClinicalTrials.gov，NCT05933577](https://clinicaltrials.gov/study/NCT05933577) 的 2025-09-24 登记快照将 INTerpath-001 列为高风险黑色素瘤术后辅助治疗三期试验，预计入组 1,089 人，主要终点为无复发生存期（RFS）。该快照未附结果。文中的两年复发或死亡人数来自作者转述，实际入组数和结果仍需对应的正式报告核对。

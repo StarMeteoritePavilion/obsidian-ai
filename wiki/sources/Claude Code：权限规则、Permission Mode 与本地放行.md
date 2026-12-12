@@ -4,7 +4,7 @@ source: https://www.bilibili.com/video/BV19AEq66Epq
 author: 张司机在路上
 published: 2026-06-11
 ingested: 2026-09-14
-updated: 2026-09-14
+updated: 2026-12-12
 tags:
   - AI
   - Claude Code
@@ -23,39 +23,41 @@ tags:
 
 ## 核心结论
 
-Claude 模型负责提出 `Read`、`Edit` 或 `Bash` 等动作，运行在用户电脑上的 Claude Code 在真正执行前检查工具类型、权限规则与 Permission Mode。`CLAUDE.md` 和聊天约束主要指导模型；`allow`、`ask`、`deny`、模式与更底层的 Sandbox 承担执行边界。
+Claude 模型负责提出 `Read`、`Edit` 或 `Bash` 等动作，运行在用户电脑上的 Claude Code 在真正执行前检查工具类型、权限规则与 Permission Mode。`CLAUDE.md` 和聊天约束主要指导模型。`allow`、`ask`、`deny`、模式与更底层的沙箱共同限制实际可执行的操作。
 
 ## 权限规则
 
-- 项目规则通常写在 `.claude/settings.json` 的 `permissions` 中，也可以通过 `/permissions` 查看。
-- `allow` 自动允许，`ask` 要求询问，`deny` 直接拒绝；资料给出的优先级为 `deny > ask > allow`。
-- 画面中的规则示例精确包含 `Bash(npm run test)`、`Bash(git status)`、`Read(src/**)`、`WebFetch(domain:example.com)`、`Bash(git commit *)`、`Bash(git push *)` 与 `Read(./.env)`。
-- 只读工具通常放行，但仍受路径和具体规则限制；Bash 与文件修改可以产生依赖、网络、文件、Git 历史、部署等副作用，默认更谨慎。
+项目规则通常写在 `.claude/settings.json` 的 `permissions` 中，可通过 `/permissions` 查看。示例按 `deny > ask > allow` 处理命中多条规则的操作。只读工具通常可以直接执行，但仍受路径和明确规则限制。[[raw/sources/应用工程/驾驭工程/Claude Code权限系统Permission是如何工作的#`allow`、`ask` 与 `deny`|权限配置]]
+
+| 规则 | 处理方式 | 示例 |
+| --- | --- | --- |
+| `allow` | 自动允许 | `Bash(npm run test)`、`Bash(git status)`、`Read(src/**)`、`WebFetch(domain:example.com)` |
+| `ask` | 向用户确认 | `Bash(git commit *)` |
+| `deny` | 直接拒绝 | `Bash(git push *)`、`Read(./.env)` |
 
 ## 六种 Permission Mode
 
-`default` 通常放行读取、询问危险动作；`acceptEdits` 自动批准工作目录内的编辑与部分文件操作；`plan` 只读探索；`auto` 把许多待审批动作交给后台 Classifier；`dontAsk` 不弹窗，未预先允许且原本需要询问的动作直接拒绝；`bypassPermissions` 跳过大多数提示，只适合隔离环境。
+| 模式 | 默认行为与适用范围 |
+| --- | --- |
+| `default` | 通常允许读取，对可能产生副作用的动作询问用户。 |
+| `acceptEdits` | 自动接受工作目录内的编辑和部分文件操作，敏感路径、依赖安装和远程操作仍可能受限。 |
+| `plan` | 以只读方式探索和规划。 |
+| `auto` | 先处理明确规则，再把许多需要审批的动作和上下文交给后台分类器。 |
+| `dontAsk` | 执行已允许的操作，拒绝原本需要弹窗确认的动作，适合 CI 和后台任务。 |
+| `bypassPermissions` | 跳过大部分提示，仅适合隔离且可重置的环境。 |
 
-模式可由 `claude --permission-mode acceptEdits` 或 `permissions.defaultMode` 指定。旁白称 `Shift+Tab` 可以在 `default`、`acceptEdits`、`plan` 与 `auto` 间切换，但同一画面只为前三项标注“Shift+Tab 循环切换”，`auto` 显示横线；资料没有解释这处冲突。
+启动时可用 `claude --permission-mode acceptEdits` 指定模式，或配置 `permissions.defaultMode`。按[官方模式切换说明](https://code.claude.com/docs/en/permission-modes#switch-permission-modes)，`Shift+Tab` 可在 `default`、`acceptEdits`、`plan` 等模式间切换，只有当前会话满足可用性条件时，`auto` 才加入循环。[[raw/sources/应用工程/驾驭工程/Claude Code权限系统Permission是如何工作的#Permission Mode 是本次任务的基线|任务基线]]
 
-## 三种关键边界
+## 工作目录、无人值守与隔离
 
-`acceptEdits` 放宽的是工作目录内编辑。资料画面列出 `Edit`、`Write`、`MultiEdit` 以及 `mkdir`、`touch`、`rm`、`rmdir`、`mv`、`cp`、`sed`；`~/.ssh/config`、`npm install` 和 `git push` 仍可能提示或阻止。
+`acceptEdits` 的示例覆盖 `Edit`、`Write`、`MultiEdit` 以及 `mkdir`、`touch`、`rm`、`rmdir`、`mv`、`cp`、`sed` 等操作。修改 `~/.ssh/config`、执行 `npm install` 或 `git push` 仍可能提示或被阻止。在 `dontAsk` 下，未预先允许且原本需要确认的 `npm install` 会被拒绝。[[raw/sources/应用工程/驾驭工程/Claude Code权限系统Permission是如何工作的#`acceptEdits` 只放宽工作目录内的编辑|编辑范围]]、[[raw/sources/应用工程/驾驭工程/Claude Code权限系统Permission是如何工作的#`dontAsk` 用拒绝代替无人值守等待|无人值守]]
 
-`dontAsk` 面向 CI 与后台 Agent。已允许操作可以执行，命中 `deny` 的操作直接失败，没有规则且原本需要询问的 `npm install` 也直接拒绝。它解决无人值守流程不能等待弹窗的问题，不代表权限更宽。
-
-`auto` 先处理明确的 `allow` 与 `deny`，通常自动批准只读动作和工作目录内编辑，再把其他动作及上下文交给 Classifier。对话里的“不要 push”可能参与判断，却会随对话变长或上下文压缩而丢失；硬边界仍应写成 `deny`。
-
-`bypassPermissions` 的旧参数为 `claude --dangerously-skip-permissions`。它适用于容器、Dev Container、虚拟机和可重置沙盒，不适用于真实 Home 目录、生产仓库或云环境。跳过提示只表示用户接受沙盒内风险，不证明动作安全。
-
-## 证据边界
-
-资料明确声明本篇只解释基本原理，不分析权限源码，也没有提供 Claude Code 版本号、完整规则实现或 Classifier 评测。工具分类、模式行为和检查顺序来自作者讲解与画面，不能外推为所有版本的固定实现；`auto` 的界面切换方式还存在上述旁白与表格冲突。
+`auto` 的分类器可能参考聊天中的限制，但长对话和压缩会使这些信息丢失。持续有效的禁止项应写入 `deny`。`bypassPermissions` 的旧参数为 `claude --dangerously-skip-permissions`，应将其使用范围限制在独立容器、Dev Container、虚拟机或可重置沙盒内，避免暴露真实 Home 目录、生产仓库和云资源。[[raw/sources/应用工程/驾驭工程/Claude Code权限系统Permission是如何工作的#`auto` 用 Classifier 减少审批疲劳|自动审批]]、[[raw/sources/应用工程/驾驭工程/Claude Code权限系统Permission是如何工作的#`bypassPermissions` 必须配合隔离环境|环境隔离]]
 
 ## 关联
 
-- 上一篇：[[wiki/sources/Claude Code：compact 上下文压缩与工作现场恢复|Claude Code：/compact 上下文压缩与工作现场恢复]]
-- 下一篇：[[wiki/sources/Claude Code：Skill 渐进式披露与第三方执行边界]]
-- 工具调用闭环：[[wiki/sources/Claude Code：tool_use、tool_result 与客户端工具闭环]]
-- Agent 行动与安全：[[wiki/syntheses/AI Agent：从工具调用到可信行动]]
-- Agent Harness：[[wiki/syntheses/驾驭工程：模型之外的 Agent Harness]]
+- [[wiki/sources/Claude Code：compact 上下文压缩与工作现场恢复|Claude Code：/compact 上下文压缩与工作现场恢复]]
+- [[wiki/sources/Claude Code：Skill 渐进式披露与第三方执行边界]]
+- [[wiki/sources/Claude Code：tool_use、tool_result 与客户端工具闭环]]
+- [[wiki/syntheses/AI Agent：从工具调用到可信行动]]
+- [[wiki/syntheses/驾驭工程：模型之外的 Agent Harness]]

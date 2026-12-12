@@ -4,7 +4,7 @@ source: https://www.bilibili.com/video/BV1LjTX6ZEJV
 author: 张司机在路上
 published: 2026-07-06
 ingested: 2026-09-13
-updated: 2026-10-10
+updated: 2026-12-12
 tags:
   - AI
   - Token
@@ -17,31 +17,34 @@ tags:
 
 # 大语言模型：Tokenizer、Token ID 与 BPE
 
-原始资料：[[raw/sources/模型原理/基础原理/Codex里token是啥？文字是如何变成token的|Codex里token是啥？文字是如何变成token的]]
+原始资料　[[raw/sources/模型原理/基础原理/Codex里token是啥？文字是如何变成token的|Codex里token是啥？文字是如何变成token的]]
 
 ## 核心结论
 
-Tokenizer 先把文字切成 Token，再把每个 Token 映射为有限词表中的数字 ID。Token ID 只是离散索引，还需要经过 Embedding 变成连续向量，才能进入 Transformer；模型输出的 Token ID 则通过解码重新变成人类可读文本。
+[[raw/sources/模型原理/基础原理/Codex里token是啥？文字是如何变成token的#Tokenizer 的两步工作|Tokenizer]] 把文本切分成 Token，再把每个 Token 映射为词表中的整数 ID。ID 用于查找[[wiki/sources/模型原理：词向量与嵌入矩阵|嵌入矩阵]]的行，得到 Transformer 处理的连续向量。生成时，模型给词表内的候选打分，选出的 Token ID 再解码为文本。
 
-Word-based 切分保留完整词义、序列短，却面临 OOV、`[UNK]` 和大词表；Character-based 词表小、能组合新词，却会拉长序列并拆散语义。Subword 在两者之间折中，BPE 通过反复合并高频相邻单元建立词表，并在推理时按固定顺序重放合并规则。
+## 分词粒度与 BPE
 
-## Codex 计量案例
+- **整词切分**通常让序列较短，但词表大，未登录词（OOV）可能只能映射到 `[UNK]`。
+- **字符切分**可以用较小的词表拼出新词，代价是语义单元被拆散、序列变长。标准全注意力的成对计算量随长度平方增长，稀疏、线性或混合注意力需按具体结构估算。
+- **子词切分**用较大的单元表示常见组合，用较小的单元拼出罕见词，在覆盖范围、词表大小和序列长度之间折中。
 
-资料中的三个 GPT-5.5 响应分别出现 `15→19`、`11→15` 和 `4→8`：左侧是对可见输出文本重新分词的数量，右侧是响应 `usage.output_tokens`。作者将恒定差 4 解释为系统开销，但这只是同一次对话的三个样本，不证明所有模型、版本和请求都固定增加 4 个 Token。
+OpenAI 的 `tiktoken` 使用[[raw/sources/模型原理/基础原理/Codex里token是啥？文字是如何变成token的#BPE 怎样建立和应用词表|字节对编码（BPE）]]。训练时反复统计相邻单元，合并最高频的一对，并记录合并顺序。推理时按已学到的合并规则处理新文本。Token 的边界还受字符编码、预分词、特殊 Token 和具体词表影响，因此没有固定的字符数或单词数换算关系。
 
-该案例补充了上一期资料的完整请求计量：系统规则、运行时注入、项目上下文和工具定义决定输入成本；模型输出计量也不能只用最终可见字符串重新分词来替代 API 统计。
+## Codex 的输出计量
 
-## 适用边界
+同一次 GPT-5.5 对话中，[[raw/sources/模型原理/基础原理/Codex里token是啥？文字是如何变成token的#Codex 输出文本与计量 Token|三次响应]]的计量结果如下。
 
-- Token 不是固定的字符或单词；实际边界由模型绑定的 Tokenizer 与词表决定。
-- 视频用标准全注意力模型说明字符级长序列的计算代价，不能把平方复杂度不加区分地套到所有稀疏、线性或混合注意力实现。
-- Word-based、Character-based 与 Subword 是教学对比；实际 Tokenizer 还取决于字符编码、预分词规则、特殊 Token 和具体词表。
-- Codex 与 Claude Code 的 Token 数差异来自作者对不同 Tokenizer 的概括；具体计量应以实际模型和 API 返回为准。
-- [[wiki/sources/模型原理：词向量与嵌入矩阵|词向量与嵌入矩阵]]把“今天天气真”切成“今天、天气、真”，只说明 Token 与嵌入查表，没有 BPE 合并规则，也不能当成这里的词表方案。
+| 可见输出重新分词 | API 返回的 `usage.output_tokens` | 差值 |
+| ---: | ---: | ---: |
+| 15 | 19 | 4 |
+| 11 | 15 | 4 |
+| 4 | 8 | 4 |
 
-## 关联
+作者把差额解释为系统开销。三个样本不足以将 4 个 Token 当作其他请求或版本的固定开销。核算费用应使用实际模型的 API 统计，[[wiki/sources/Codex：请求结构、服务端通信与 Token 计量|输入端]]还需计入系统规则、运行时注入、项目上下文与工具定义。
+
+## 相关主题
 
 - [[wiki/sources/大语言模型：Token、Embedding 与 Latent Space]]
-- [[wiki/sources/Codex：请求结构、服务端通信与 Token 计量]]
 - [[wiki/syntheses/模型推理：从 Token、Latent 到多模态交错思维]]
 - [[wiki/syntheses/上下文工程：有限窗口中的信息治理]]

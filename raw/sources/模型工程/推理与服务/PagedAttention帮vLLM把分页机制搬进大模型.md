@@ -38,9 +38,9 @@ vLLM 启动时会把可用显存预先切成固定大小的物理 Block。空闲
 - `block_id`：对应 GPU 物理块编号。
 - `ref_cnt`：当前有多少个请求正在共享该块。
 - `_block_hash`：该块及其完整前缀的链式哈希。
-- `prev_block` 和 `next_block`：将空闲块连成双向队列的指针。
+- 前后指针将空闲块连成双向队列。讲解用 `prev_block` 和 `next_block` 表示，[vLLM v0.10.2 的 KVCacheBlock](https://github.com/vllm-project/vllm/blob/v0.10.2/vllm/v1/core/kv_cache_utils.py) 实际使用 `prev_free_block` 和 `next_free_block`。
 
-真正的 KV Tensor 位于 GPU。Transformer 的 $L$ 层 Decoder 需要独立 KV，因此同一 `block_id` 在每层都对应同一位置的切片，形成贯穿全部层的物理块。每层中单个块的 Tensor 形状为：
+真正的 KV Tensor 位于 GPU。Transformer 的 $L$ 层 Decoder 需要独立 KV，因此同一 `block_id` 在每层都对应同一位置的切片，形成贯穿全部层的物理块。在本例各层结构相同且 K、V 头维度相同的条件下，每层一个块的逻辑形状可以写成
 
 $$
 [2,\ \text{block\_size},\ \text{num\_kv\_heads},\ \text{head\_dim}]
@@ -56,23 +56,23 @@ $$
 
 ## 链式 Block Hash 确认完整前缀
 
-PagedAttention 通过链式 Block Hash 判断两个请求是否具有完全相同的前缀：
+在分页存储之上，vLLM 的自动前缀缓存通过链式 Block Hash 查找可复用的完整块。仅考虑文本 Token 时，讲解将其简写为
 
 $$
 \operatorname{hash}(\text{Block }n)=\operatorname{hash}(\operatorname{hash}(\text{Block }n-1),\ \operatorname{tokens}(n))
 $$
 
-第 $n$ 个块的哈希包含前一块的哈希和当前块的 Token，因此间接包含从开头到当前块的全部 Token 信息。对应位置的 Block Hash 相同，表示从请求开头到该块的前缀一致。
+第 $n$ 个块的哈希包含前一块的哈希和当前块的 Token，因此间接包含从开头到当前块的全部 Token 信息。[vLLM v0.10.2 自动前缀缓存说明](https://github.com/vllm-project/vllm/blob/v0.10.2/docs/design/prefix_caching.md)还列出 LoRA 标识、多模态输入哈希等附加条件。系统用哈希匹配候选前缀，哈希本身存在碰撞可能。
 
 只有填满的 Block 才计算哈希。末块若只有三个 Token，后续 Decode 可能继续填充它，因此应在填满后再计算稳定哈希。
 
 ## 两张表连接前缀与物理块
 
-`BlockHashToBlockMap` 是所有请求共享的全局表，将 `BlockHash` 映射到 `KVCacheBlock`。新请求按块计算哈希并查表：命中表示该前缀已被计算，可从对应 GPU 物理块直接读取 KV。
+讲解用 `BlockHashToBlockMap` 表示前缀块查找表。[vLLM v0.10.2 的 BlockPool](https://github.com/vllm-project/vllm/blob/v0.10.2/vllm/v1/core/block_pool.py) 使用 `cached_block_hash_to_block`，同一缓存组内一个哈希可以对应多个物理块。新请求按块计算哈希并查表：命中表示该前缀已被计算，可从对应 GPU 物理块直接读取 KV。
 
 每个请求还保存一份 Block Table，对应代码中的 `req_to_blocks`。它按逻辑顺序记录当前请求使用的 `KVCacheBlock` 列表，将请求的逻辑块连接到分散的 GPU 物理块。
 
-## 四个时刻中的分配、共享与驱逐
+## 五个时刻中的分配、共享与驱逐
 
 资料用 `block_size = 4` 的三个请求展示完整过程。示例用前缀首尾字符代表哈希，只是为了使链式前缀直观可读，不是真实哈希值。
 
@@ -88,13 +88,13 @@ $$
 
 `request[0]` 结束后，Block 0 和 1 仍被第二个请求使用，`ref_cnt` 从 2 降为 1；Block 2 的 `ref_cnt` 降为 0，回到 `free_block_queue`。但 Block 2 中的 KV 尚未被覆盖，`0xABKL → block_id:2` 的哈希映射也继续保留。
 
-`request[1]` 结束后，Block 0、1 和 3 的 `ref_cnt` 全部降为 0 并返回空闲队列。返回队列只表示这些块当前无人使用、可以被重新分配；在被覆盖前，其中的 KV 和哈希记录仍然可以命中。
+`request[1]` 结束后，Block 0、1 和 3 的 `ref_cnt` 全部降为 0 并返回空闲队列。返回队列只表示这些块当前无人使用、可以被重新分配；在重新分配前，已缓存的完整块 0 和 1 仍可命中。示例中的 Block 3 只含 `XYZ`，尚未填满，不参与这次哈希复用。
 
 ### 时刻 4：捡回空闲块并在覆盖时驱逐旧哈希
 
-`request[2]` 包含 `ABCD / EFGH / PPPP / QQQQ`。前两块命中空闲队列中的 Block 0 和 1，系统将它们摘出队列并把 `ref_cnt` 设为 1。后两块 Miss，从队列分配 Block 3 和 2，得到 `req_to_blocks[2] = [0, 1, 3, 2]`。前两块跳过 Prefill，后两块重新计算。
+`request[2]` 包含 `ABCD / EFGH / PPPP / QQQQ`。前两块命中空闲队列中的 Block 0 和 1，系统将它们摘出队列并把 `ref_cnt` 设为 1。后两块 Miss，按图中指定的空闲顺序分配 Block 3 和 2，得到 `req_to_blocks[2] = [0, 1, 3, 2]`。前两块跳过 Prefill，后两块重新计算。
 
-Block 2 原本保存 `IJKL` 对应的 KV，现在要改存 `QQQQ`。只有到旧内容即将被覆盖的这一刻，`0xABKL → block_id:2` 才从哈希表中 Evict，并被新的 `0xABQQ` 替代。因此，资料中的驱逐不是定时清理，也不是请求结束后的缓存过期，而是物理块重新分配并真正覆盖旧 KV 时的元数据更新。
+Block 2 原本保存 `IJKL` 对应的 KV，现在要改存 `QQQQ`。只有到旧内容即将被覆盖的这一刻，`0xABKL → block_id:2` 才从哈希表中 Evict，并被新的 `0xABQQ` 替代。这组物理编号取决于示例的空闲队列排列。[vLLM v0.10.2 的 LRU 驱逐流程](https://github.com/vllm-project/vllm/blob/v0.10.2/docs/design/prefix_caching.md#eviction-lru)从队首分配物理块，在复用该块之前移除旧映射。讲解把刚释放的 3、1、0 放在队首，后面是 2、4、5 等空闲块。vLLM v0.10.2 的常规释放流程会把释放的块逆序放在队尾，原先空闲的块排在它们前面。因此相同的命中逻辑可以对应不同的物理编号。
 
 ## 分页、映射、共享与回收
 

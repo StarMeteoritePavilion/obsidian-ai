@@ -4,7 +4,7 @@ source: https://www.bilibili.com/video/BV1TSg7zuEqR/
 author: 马克的技术工作坊
 published: 2025-07-22
 ingested: 2026-09-22
-updated: 2026-10-10
+updated: 2026-12-12
 tags:
   - AI
   - AI Agent
@@ -20,39 +20,24 @@ tags:
 
 ## 核心结论
 
-模型负责生成 Thought、工具请求或最终答案，Agent 主程序负责解析响应、执行函数、保存 Observation 并继续循环。工具让模型能够间接感知和改变外部环境，但系统提示词本身不提供执行权限。
+ReAct 根据每次工具返回的结果决定下一步。模型生成 Thought、Action 或 Final Answer，Agent 主程序用 `while` 循环解析响应、执行函数，把 Observation 写入消息历史后再请求模型。系统提示词约定消息格式，工具的实际权限由执行程序和操作系统决定。[[raw/sources/应用工程/AI Agent/Agent 的概念、原理与构建模式 —— 从零打造一个简化版的 Claude Code#三个工具与一个主循环|工具与循环]]
 
-ReAct 以 Thought、Action、Observation 和 Final Answer 组织逐步决策。本文的最小实现用 `while` 循环、消息历史和三个本地函数串联模型与环境，并在运行终端命令前增加人工确认。
-
-Plan-And-Execute 把规划与执行分开：Plan 模型生成初始计划，执行 Agent 完成当前步骤，Re-Plan 模型依据结果返回新计划或最终答案。执行 Agent 内部仍可采用 ReAct，两种模式不是互斥层级。
-
-## 演示边界
-
-- DeepSeek 页面演示因没有单独的系统提示词入口，把系统提示词与用户任务合并提交；这不是规范 API 消息结构。
-- 可运行示例使用同步返回，没有实现流式输出。
-- 终端命令确认只覆盖一类显式风险；示例没有证明完整权限治理、沙箱、回滚、独立验收或生产可靠性。
-- `openai/gpt-4o`、函数名、标签和项目结构对应作者 2025 年 7 月的当次代码画面，不表示当前产品接口。
+Plan-And-Execute 适合需要追踪多步依赖的任务。Plan 模型拆分初始计划，执行 Agent 逐项行动，Re-Plan 模型根据结果调整剩余任务或给出最终答案。执行 Agent 内部仍可用 ReAct 处理每一步。[[raw/sources/应用工程/AI Agent/Agent 的概念、原理与构建模式 —— 从零打造一个简化版的 Claude Code#Plan-And-Execute：先规划，再动态调整|规划与重规划]]
 
 ## 目标目录与权限边界
 
-`snake` 是任务面向的项目目录。固定源码中，目录参数用于存在性检查和提示词文件列表；`read_file`、`write_to_file` 直接使用传入路径，没有项目目录范围校验。`run_terminal_command` 未设置 `cwd`，程序也未切换工作目录；它继承启动进程的工作目录。命令执行前的人工确认只覆盖终端工具，不覆盖文件读写，也不构成沙箱。
+示例将 `snake` 用作目标目录。程序检查目录是否存在，并把文件列表放进提示词。空目录没有可供模型推断路径的文件名，程序也不单独传入目录名。启动前可用 `(cd snake && pwd -P)` 取得绝对路径，在任务输入中指定这个路径。[[raw/sources/应用工程/AI Agent/Agent 的概念、原理与构建模式 —— 从零打造一个简化版的 Claude Code#按该版本准备并启动|启动步骤与输入示例]]
 
-因此，不能把“指定项目目录”写成“只允许在该目录操作”；实际访问仍受进程的操作系统权限等外部条件限制。依据与代码位置见 [[raw/sources/应用工程/AI Agent/Agent 的概念、原理与构建模式 —— 从零打造一个简化版的 Claude Code#目标项目目录不构成权限边界|源码边界核验]]，本结论来自静态核查，未执行越界读写实验。
+`read_file`、`write_to_file` 直接使用传入路径，没有项目目录范围校验。`run_terminal_command` 沿用启动进程的工作目录，只在运行终端命令前要求人工确认。文件读写不经过这一步，实际可访问范围仍取决于进程权限。要强制限制访问范围，还需要路径校验或沙箱。[[raw/sources/应用工程/AI Agent/Agent 的概念、原理与构建模式 —— 从零打造一个简化版的 Claude Code#目标项目目录不构成权限边界|三个工具的路径处理]]
 
-## 实践入口与复现状态
+## 运行环境与依赖
 
-- 作者源码为 [MarkTechStation/VideoCode](https://github.com/MarkTechStation/VideoCode)，固定提交 `27052e6db5b91d5f65e8de008f37a090471c77a1`；Python 3.12、uv、`OPENROUTER_API_KEY` 与已存在的 `snake` 目录是准备项。锁定的直接依赖为 Click 8.2.1、OpenAI SDK 1.91.0、python-dotenv 1.1.1。
-- 完整获取、配置和启动步骤见 [[raw/sources/应用工程/AI Agent/Agent 的概念、原理与构建模式 —— 从零打造一个简化版的 Claude Code#按该版本准备并启动|启动步骤]]；验证范围为静态代码核查与离线锁文件检查，不包含依赖安装、在线模型调用或游戏验收。
-- 新建空 `snake` 时，源码传给模型的文件列表为空，且没有单独传入项目目录。启动前用 `(cd snake && pwd -P)` 取得绝对路径，在“请输入任务：”中明确粘贴该路径并要求使用它；这只补足任务上下文，不增加权限隔离。具体输入示例见上述启动步骤。
-- 作者所给 LangChain 原网址已跳转至 To-do list 中间件文档；原流程改用 [[raw/sources/应用工程/AI Agent/Agent 的概念、原理与构建模式 —— 从零打造一个简化版的 Claude Code#Plan-And-Execute 的官方实现与版本边界|固定提交的历史 Notebook]] 追溯。它使用 OpenAI 与 Tavily 两种凭据，依赖没有完整锁定，不能与作者的 ReAct 项目混用运行配置。
-
-版本与检查记录截至 2026-09-22，见原始资料的“实践入口与运行前提”章节。
+- **ReAct 示例**使用 [MarkTechStation/VideoCode](https://github.com/MarkTechStation/VideoCode) 的提交 `27052e6db5b91d5f65e8de008f37a090471c77a1`。运行条件为 Python 3.12、uv、`OPENROUTER_API_KEY` 和已存在的 `snake` 目录。锁定的直接依赖为 Click 8.2.1、OpenAI SDK 1.91.0、python-dotenv 1.1.1。2025 年 7 月示例用 `openai/gpt-4o` 同步返回结果。源码与锁文件能确定调用方式和依赖版本，无法据此判断在线模型调用能否成功或生成的游戏是否可玩。[[raw/sources/应用工程/AI Agent/Agent 的概念、原理与构建模式 —— 从零打造一个简化版的 Claude Code#作者源码与固定版本|源码与依赖]]
+- **Plan-And-Execute 示例**采用 LangChain 的[[raw/sources/应用工程/AI Agent/Agent 的概念、原理与构建模式 —— 从零打造一个简化版的 Claude Code#Plan-And-Execute 的官方实现与版本边界|历史 Notebook]]，借鉴 Plan-and-Solve 与 BabyAGI。该示例需要 OpenAI 和 Tavily 两种凭据，依赖版本未完整锁定，与上述 ReAct 项目的配置不同。
 
 ## 与长期 Loop 的衔接
 
-跨资料比较：本文展示的是当前任务内的工具循环和动态重规划，不能仅凭这些流程认定已经具备长期 Loop 所需的外部触发、跨运行持久状态、独立验收及停止恢复机制。Re-Plan 负责调整计划或给出回答，其角色本身不等同于独立 Checker。此区分结合了 [[wiki/sources/循环工程：组件、搭建与上线检查|循环工程的运行条件]]，属于知识库综合判断，不是对原视频追加的原话。
-
-比较表与接入顺序见 [[wiki/syntheses/AI Agent：从工具调用到可信行动#单任务执行循环与长期 Loop 的边界|单任务执行循环与长期 Loop 的边界]]。
+ReAct 和重规划都能推进单次任务。Re-Plan 依据执行结果调整计划，交付质量仍需独立验收。要跨运行持续工作，还需要[[wiki/sources/循环工程：组件、搭建与上线检查|外部触发、持久状态、停止条件和故障恢复]]。具体分工见[[wiki/syntheses/AI Agent：从工具调用到可信行动#单任务执行循环与长期 Loop 的边界|单任务执行循环与长期 Loop 的边界]]。
 
 ## 关联
 

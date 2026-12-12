@@ -19,7 +19,7 @@ updated: 2026-09-07
 
 本文依据第三方存档保存的、署名DeepSeek-AI、北京大学与清华大学的技术报告《Thinking with Visual Primitives》，讨论多模态模型怎样把点和边界框用于推理。它指出的关键问题并非模型能否看见更多像素，而是模型能否稳定地说明自己正在引用图像中的哪个对象。
 
-> 来源边界：本轮已读取并保存完整PDF，核对机制与表格；所取仓库自述为克隆，并非当前官方发布渠道。本地原件和存档提交列于文末，不据此证明当前产品已发布。
+> 来源边界：文末列出用于核对机制与表格的第三方 PDF 及固定存档提交。该仓库自述为克隆，产品发布状态仍须以官方公告为准。
 
 ## 视觉指代问题：从感知缺口到指代断裂
 
@@ -53,7 +53,7 @@ updated: 2026-09-07
 
 $571{,}536\ \text{pixels}\rightarrow2{,}916\ \text{patch tokens}\rightarrow324\ \text{LLM visual tokens}\rightarrow81\ \text{KV entries}$
 
-最终数字（7056 倍）是像素点数与最终缓存条目数之间的工程削减口径，**不是无损的信息压缩率**。在这套链路下，一张 $800\times800$ 的图像只产生约 90 个 KV 条目，远低于 Claude Sonnet 4.6 (约 870 个) 和 Gemini 3 Flash (约 1100 个)。
+最终数字（7056 倍）是像素点数与最终缓存条目数之间的工程削减口径，**不是无损的信息压缩率**。报告图 1(a) 另以 $800\times800$ 的图像比较各模型的视觉 Token 用量。该模型约需 361 个视觉 Token，经 CSA 压缩后约占 90 个 KV 条目。Claude Sonnet 4.6 和 Gemini 3 Flash 在图中的约 870、1,100 是 Token 数，图中未给出两者对应的 KV 条目数。图 1(b) 汇总七项公开基准的平均成绩，该模型为 77.2%，Gemini 3 Flash 为 76.5%。这组统计排除了内部基准，反映的是所选任务的表现。
 
 ## 视觉原语的训练：数据过滤、专家合并与密集奖励
 
@@ -89,12 +89,12 @@ graph TD
     C2 -.-> D
     D -->|全部中等题 + 5%简单题| E(统一模型<br/>Unified RFT)
     
-    E -->|学生On-Policy策略<br/>双教师逻辑分布 Reverse KL蒸馏| F(最终多模态大模型<br/>OPD)
+    E -->|学生On-Policy策略<br/>双教师全词表 logits 蒸馏，采用逆向 KL| F(最终多模态大模型<br/>OPD)
 ```
 
 1. **Specialized SFT**：框与点分流训练，掌握各自输出格式。
 2. **Specialized RL**：分离使用 GRPO 继续训练，主要选择N次Rollout中正确次数满足1≤k<N的中等题。RL不再逐个提供思考中框点的人工真值监督，而由格式、质量和任务奖励检查生成行为。
-3. **Unified RFT**：利用两个专家 Rollout 采样构建数据，重新从预训练基座初始化并训练统一模型，不是直接把两个专家权重相加。抛弃难以学习的极困难题，保留所有中等题并加入 5% 简单题防止灾难性遗忘。
+3. **Unified RFT**：利用两个专家 Rollout 采样构建数据，重新从预训练基座初始化并训练统一模型，不是直接把两个专家权重相加。抛弃难以学习的极困难题，保留所有中等题，并从简单题池中随机抽取 5% 加入训练，以缓解简单场景中的遗忘。
 4. **On-Policy Distillation (OPD)**：由于统一模型与专家仍有差距，学生模型沿自身当前策略探索状态（On-Policy），两名专家在生成的步骤上提供全词表参考概率，通过 Reverse KL（逆向 KL 散度）进行蒸馏学习，确保学生不会仅在固定正确路径上模仿。
 
 ### 三层密集奖励
@@ -118,7 +118,7 @@ graph TD
 - **连续轨迹拓扑任务拉开差距**：DS_Maze_Navigation 达到 66.9%（同等条件 GPT-5.4 仅 50.6%），DS_Path_Tracing 达到 56.7%（GPT-5.4 仅 46.5%）。
 
 **视觉原语的核心边界**：
-尽管极大地提升了表现，视觉原语并不能完美解决所有的拓扑问题（迷宫任务使用了 46 万条冷启动样本，最终准确率依然只在 66.9%；路径追踪使用 12.5 万条冷启动样本，最终 56.7%）。这种机制依赖三个隐含约束：
+尽管极大地提升了表现，视觉原语并不能完美解决所有的拓扑问题（迷宫任务使用了 46 万条冷启动样本，最终准确率依然只在 66.9%；路径追踪使用 12.5 万条冷启动样本，最终 56.7%）。解读这些结果时需要考虑以下四项限制。
 1. **可靠的坐标指代**：透明物体、群聚边界或细长条，经常无法用方正的框或独立的点完美提取无歧义坐标。
 2. **高分辨率前置条件**：缩放与视觉 Token 的高倍压缩若导致小目标从特征层面上彻底丢失，后续的所有精准输出都是无用功，它不能替代底层感知。
 3. **跨语言边界**：报告第3.4.1节明确说视觉原语后训练数据不含中文，并展示中文思考与回答，作者归因于基座多语言能力；这不代表全部预训练数据不含中文。
@@ -130,7 +130,6 @@ graph TD
 
 | 来源 | 版本与定位 | 支持范围 |
 | --- | --- | --- |
-| [Thinking with Visual Primitives存档PDF](https://github.com/mitkox/Thinking-with-Visual-Primitives/blob/main/Thinking_with_Visual_Primitives.pdf) | [存档提交aaeec2fa87096f66782acb6270e4a43bb4e61757](https://github.com/mitkox/Thinking-with-Visual-Primitives/commit/aaeec2fa87096f66782acb6270e4a43bb4e61757)；存档说明报告日期2026-04-30；2026-09-07核查 | 第2.2节架构/压缩；2.3节数据/格式；2.4节冷启动；2.5节训练/奖励；Table1、第3.3节评测；第4节限制。 |
-
+| [Thinking with Visual Primitives存档PDF](https://github.com/mitkox/Thinking-with-Visual-Primitives/blob/aaeec2fa87096f66782acb6270e4a43bb4e61757/Thinking_with_Visual_Primitives.pdf) | [存档提交aaeec2fa87096f66782acb6270e4a43bb4e61757](https://github.com/mitkox/Thinking-with-Visual-Primitives/commit/aaeec2fa87096f66782acb6270e4a43bb4e61757)；存档说明报告日期2026-04-30；2026-09-07核查 | 第2.2节架构/压缩；2.3节数据/格式；2.4节冷启动；2.5节训练/奖励；图 1(a) 视觉 Token 及 KV 条目，Table 1、第 3.3 节评测，第 4 节限制。 |
 | [上篇原视频](https://www.bilibili.com/video/BV15j5u6WE5C) | 唐国梁Tommy，2026-05-12 | 动机、架构与中文教学案例。 |
 | [下篇原视频](https://www.bilibili.com/video/BV1YXLp6FE8V) | 唐国梁Tommy，2026-05-17 | 数据、训练、奖励与边界。 |

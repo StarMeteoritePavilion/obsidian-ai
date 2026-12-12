@@ -26,7 +26,7 @@ OpenAI 在 2026 年 4 月 22 日发布的工程文章 *Speeding up agentic workf
 
 ## Codex 如何选择传输路径
 
-相关逻辑位于 `codex-rs` 的 `client.rs`。`stream()` 函数先读取当前模型提供方配置中的 `wire_api`：当其值为 `responses` 时，函数再调用 `responses_websocket_enabled()` 判断是否使用 WebSocket。
+相关逻辑位于 `codex-rs/core/src/client.rs`。`stream()` 函数先读取当前模型提供方配置中的 `wire_api`：当其值为 `responses` 时，函数再调用 `responses_websocket_enabled()` 判断是否使用 WebSocket。
 
 `responses_websocket_enabled()` 会检查两个条件：
 
@@ -61,6 +61,6 @@ supports_websockets = false
 
 ## 为什么作者选择 HTTPS
 
-作者为制作“Codex工作原理”系列而分析请求上下文。按照作者的观察，WebSocket 方式会维护会话状态，后续对话只传输新增的上下文，不便于观察完整历史；HTTPS 方式更容易逐次检查上下文变化。
+作者为制作“Codex工作原理”系列而分析请求上下文。按照作者的观察，WebSocket 连接复用时，后续轮次可能只传输新增的上下文，因此他选择用 HTTPS 逐次检查完整历史。按同期 [Codex 客户端源码](https://github.com/openai/codex/blob/d1209bddfce79e8f6cafd7f9212a2df6915aec5d/codex-rs/core/src/client.rs#L1046-L1129)，只有上次响应可引用、请求参数兼容且前缀匹配时才发送增量，否则仍会发送完整输入。
 
 作者还指出，当时国内大模型厂商适配 Codex 时通常提供 HTTPS API，部分实现只兼容 Chat Completions API，尚未兼容 Responses API，更没有提供 WebSocket 传输。因此，HTTPS 在这些兼容场景中更普遍，也更便于分析。尽管 WebSocket 的实时性更好，作者个人使用时没有感受到明显差异。
