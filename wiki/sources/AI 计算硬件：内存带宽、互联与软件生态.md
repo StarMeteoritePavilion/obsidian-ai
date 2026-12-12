@@ -4,7 +4,7 @@ source: https://www.bilibili.com/video/BV1MjN16oE84
 author: 隔壁的程序员老王
 published: 2026-07-16
 ingested: 2026-09-04
-updated: 2026-10-10
+updated: 2026-12-12
 tags:
   - AI
   - 模型工程
@@ -29,6 +29,7 @@ tags:
 
 ## 关联
 
+- [[wiki/sources/AI 计算硬件：从 DDR 到 HBM 的带宽、堆叠与良率|DDR 与 HBM]] 从单线速率和并行位宽解释短距离布线的作用，补充堆叠容量、散热与良率的取舍。该文用 70B 模型假设性地估算读取时间，本篇用 405B 模型说明批量请求如何共享参数搬运。两例的设备和数据量见 [[wiki/syntheses/模型推理：从 Token、Latent 到多模态交错思维#容量、带宽与实际搬运量|推理带宽估算]]。
 - [[wiki/syntheses/模型推理：从 Token、Latent 到多模态交错思维]]
 - [[wiki/sources/模型推理优化：Token 成本、KV Cache 与缓存机制]]
 - [[wiki/sources/模型推理优化：FlashAttention 算子融合、在线 Softmax 与 Tiling]]
