@@ -4,7 +4,7 @@ source: https://www.bilibili.com/video/BV1VBX9BrEon
 author: 唐国梁Tommy
 published: 2026-03-29
 ingested: 2026-09-04
-updated: 2026-10-10
+updated: 2026-12-17
 tags:
 - AI
 - Agent
@@ -52,5 +52,6 @@ BrowseComp 类评测的定性转述表明，多 Agent 配置可能产生更多�
 - Prompt、Context 与 Harness 边界：[[wiki/sources/上下文工程：提示词、上下文与 Harness 的职责边界]]
 - Claude Code 运行时实例：[[wiki/sources/驾驭工程：Claude Code Agent Runtime 架构拆解]]
 - 可进化 Harness：[[wiki/sources/驾驭工程：HarnessX 可进化 Agent Harness]]
+- [[wiki/sources/驾驭工程：Freehand 与模型自主决策的边界|Freehand 对照实验]]进一步区分可交给模型的操作步骤与执行环境承担的权限、隔离责任。
 - 循环工程：[[wiki/syntheses/循环工程：从逐轮操作到外部调度]]
 - 评估工程：[[wiki/syntheses/评估工程：从通用基准到业务质量门]]
